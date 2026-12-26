@@ -5,7 +5,7 @@
 Steruj domem prosto z nadgarstka. **Suplik** to nieoficjalny klient [SUPLA](https://www.supla.org) na zegarki z Wear OS 3 lub nowszym,
 na przykład Galaxy Watch4 i nowsze. Łączy się bezpośrednio z Twoim serwerem SUPLA, bez aplikacji pośredniczącej na telefonie.
 
-**[Pobierz najnowszą wersję](https://github.com/Lector81/SuplikWearOS/releases/latest)** · [Instalacja](#instalacja-krok-po-kroku) · [Problemy](#gdy-coś-nie-działa) · [Wesprzyj projekt](#wesprzyj-projekt)
+**[Pobierz najnowszą wersję](https://github.com/Lector81/SuplikWearOS/releases/latest)** · [Potwierdzone zegarki](#potwierdzone-zegarki) · [Instalacja](#instalacja-krok-po-kroku) · [Problemy](#gdy-coś-nie-działa) · [Wesprzyj projekt](#wesprzyj-projekt)
 
 ## Co potrafi
 
@@ -21,8 +21,20 @@ na przykład Galaxy Watch4 i nowsze. Łączy się bezpośrednio z Twoim serwerem
 
 > **Nowa nazwa:** do wersji 0.4.0 aplikacja nazywała się Supla Wear. Wystarczy ją zaktualizować, ustawienia zostaną.
 
-> **Status:** wczesna wersja do testów. Uwagi i błędy zgłaszaj w [Issues](https://github.com/Lector81/SuplikWearOS/issues). Podaj model zegarka
-> i treść komunikatu, a na zdjęciach zasłoń swój e-mail i adres serwera.
+## Potwierdzone zegarki
+
+Na tych modelach aplikacja działa według [użytkowników forum SUPLA](https://forum.supla.org/viewtopic.php?t=19308):
+
+- Samsung Galaxy Watch4
+- Samsung Galaxy Watch5 Pro
+- Samsung Galaxy Watch6 Classic
+- Samsung Galaxy Watch Ultra (także wersja 2025)
+- OnePlus Watch 3
+
+Inne zegarki z Wear OS 3 lub nowszym też powinny działać. Masz model spoza listy? Napisz na forum, jak działa.
+
+Uwagi i błędy zgłaszaj w [Issues](https://github.com/Lector81/SuplikWearOS/issues) albo na forum. Podaj model zegarka i treść komunikatu,
+a na zdjęciach zasłoń swój e-mail i adres serwera.
 
 ## Instalacja krok po kroku
 
