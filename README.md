@@ -13,12 +13,13 @@ na przykład Galaxy Watch4 i nowsze. Łączy się bezpośrednio z Twoim serwerem
 - **Sterowanie** bramami, furtkami, światłem, ściemniaczami, roletami, zaworami i termostatami.
 - **Grupy** z SUPLA Cloud: na przykład wszystkie światła albo rolety naraz.
 - **Sceny** z SUPLA Cloud: uruchamianie, odliczanie do końca i przerywanie.
+- **Timer:** włączanie światła, pompy czy grzałki na wybrany czas, do 24 h.
 - **Podgląd** temperatury, zużycia energii i wody oraz stanu czujników.
 - **Bezpieczne bramy:** otwarcie wymaga przytrzymania przycisku, więc przypadkowe dotknięcie nic nie zrobi.
 - **Kafelek** z czterema wybranymi kanałami, grupami lub scenami i odczytami, np. temperatury.
 - **Aktualizacje z zegarka:** aplikacja sama powie, że jest nowa wersja, i zainstaluje ją po Twojej zgodzie, bez komputera.
 
-![Ekrany: lista według lokalizacji, brama, ściemniacz, trwająca scena, termostat, kafelek, grupa świateł i aktualizacja z zegarka](grafiki/ekrany.png)
+![Ekrany: lista według lokalizacji, brama, timer, trwająca scena, termostat, kafelek, grupa świateł i aktualizacja z zegarka](grafiki/ekrany.png)
 
 > **Nowa nazwa:** do wersji 0.4.0 aplikacja nazywała się Supla Wear. Wystarczy ją zaktualizować, ustawienia zostaną.
 
@@ -82,6 +83,8 @@ Są tam cztery miejsca, w każde wstawisz dowolny kanał, także termometr, grup
 - **Grupy** tworzysz w SUPLA Cloud. Na zegarku są pod przyciskiem **Grupy** na górze listy, a bez grup na koncie przycisku nie ma. Polecenie dostają wszystkie urządzenia z grupy.
 - **Grupy bram** z czujnikami mają osobne przyciski do zamknięcia otwartych i otwarcia zamkniętych. Bez czujników impuls dostaje każda brama z grupy.
 - **Sceny** też tworzysz w SUPLA Cloud. Uruchamiasz je przytrzymaniem. **Przerwij** zatrzymuje dalsze kroki, ale nie cofa tego, co scena już zrobiła.
+- **Timer** jest na stronie urządzenia, pod **Włącz / Wyłącz**. Widać go tylko przy przekaźnikach i światłach, które obsługują odliczanie w SUPLA. Czas odlicza samo urządzenie, więc po uruchomieniu możesz zamknąć aplikację.
+- **Przerwanie timera:** możesz wyłączyć urządzenie od razu albo zostawić je włączone bez limitu czasu.
 - **Kolejność** lokalizacji i kanałów: **Ustawienia → Kolejność**.
 - **Kanały przypisane do innych**, na przykład czujnik bramy albo licznik przekaźnika, widać przy kanale głównym.
 - **Połączenie** działa przy otwartej aplikacji i przez chwilę po spojrzeniu na kafelek z odczytami, żeby oszczędzać baterię.

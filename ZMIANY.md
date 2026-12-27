@@ -2,6 +2,14 @@
 
 Nowy numer `versionName` w `app/build.gradle.kts` razem z opisem tutaj tworzy nowe wydanie.
 
+## 0.8.0
+
+- **Timer:** włącz światło, pompę albo grzałkę na wybrany czas, potem urządzenie wyłączy się samo. Przycisk **Timer** jest na stronie urządzenia, pod **Włącz / Wyłącz**.
+- Gotowe czasy: 5, 15, 30 min i 1 h. Inny ustawisz przyciskami **− / +**, do 24 h. Przytrzymanie zmienia czas szybciej.
+- Zegarek pamięta ostatnio wybrany czas osobno dla każdego urządzenia.
+- W trakcie widać odliczanie, także na liście. Możesz **przerwać i wyłączyć** albo **zostawić włączone**.
+- Przycisk pojawia się tylko przy urządzeniach, które obsługują odliczanie w SUPLA.
+
 ## 0.7.0
 
 - **Sceny z SUPLA Cloud:** nowy przycisk **Sceny** na górze listy, obok **Grup**.
