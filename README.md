@@ -19,6 +19,8 @@ na przykład Galaxy Watch4 i nowsze. Łączy się bezpośrednio z Twoim serwerem
 - **Kafelek** z czterema wybranymi kanałami, grupami lub scenami i odczytami, np. temperatury.
 - **Aktualizacje z zegarka:** aplikacja sama powie, że jest nowa wersja, i zainstaluje ją po Twojej zgodzie, bez komputera.
 
+<p align="center"><img src="grafiki/suplik.gif" width="420" alt="Animacja: otwieranie bramy, sceny, grupy, timer i kafelek na zegarku"></p>
+
 ![Ekrany: lista według lokalizacji, brama, timer, trwająca scena, termostat, kafelek, grupa świateł i aktualizacja z zegarka](grafiki/ekrany.png)
 
 > **Nowa nazwa:** do wersji 0.4.0 aplikacja nazywała się Supla Wear. Wystarczy ją zaktualizować, ustawienia zostaną.
