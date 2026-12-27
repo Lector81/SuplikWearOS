@@ -1,7 +1,7 @@
 package pl.lector.suplawear
 
 /** Wymyslone kanaly do podgladu ekranow bez konta SUPLA */
-fun demoData(): Snapshot {
+fun demoData(now: Long = 0): Snapshot {
     fun c(id: Int, loc: Int, kind: Int, icon: Int, color: Int, name: String, kindName: String, state: String, on: Boolean = false, gate: Int = 0,
           level: Int = -1, temp: Int? = null, set: Int? = null, mode: Int = 0, online: Boolean = true, usage: String = "", details: List<String> = emptyList()) =
         Channel(id, loc, 0, kind, icon, color, online, on, gate, level, level >= 0, temp, set, set ?: 0, false, mode, name, kindName, state, usage, details)
@@ -27,5 +27,6 @@ fun demoData(): Snapshot {
             c(-3, 1, Kind.GATE, 2, 2, "Wszystkie bramy", "Brama wjazdowa", "Otwarte 1 z 2", gate = Gate.MIXED, details = listOf("Brama wjazdowa: Zamknięta", "Garaż: Otwarta")),
             c(-4, 1, Kind.GATE, 0, 0, "Bramy bez czujnika", "Brama wjazdowa", "", details = listOf("Brama tylna", "Brama boczna")),
         ),
+        listOf(scene(SCENE_ID + 1, 2, "Dobranoc"), scene(SCENE_ID + 2, 2, "Kino domowe", now + 95_000), scene(SCENE_ID + 3, 1, "Wychodzę z domu"), scene(SCENE_ID + 4, 3, "Podlewanie wieczorne")),
     )
 }

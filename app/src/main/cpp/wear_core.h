@@ -14,7 +14,7 @@ class WearCore {
   bool step(uint32_t nowMs);                 // false = zerwij polaczenie
   std::string takeOutput();                  // bajty do wyslania
   std::string snapshot() const;              // lista lokalizacji i kanalow, patrz wear_core.cpp
-  // id ujemne = grupa. op = ChanOp, param = procent albo dziesiate stopnia. Pusty wynik = wyslano, inaczej powod odmowy.
+  // id ujemne = grupa, od SCENE_ID scena (OP_A = uruchom, OP_B = przerwij). op = ChanOp, param = procent albo dziesiate stopnia. Pusty wynik = wyslano, inaczej powod odmowy.
   std::string command(int32_t id, int op, int param);
   SuplaProto proto;
 

@@ -63,6 +63,25 @@ class ModelTest {
         assertEquals("Nowa", parseSnapshot(keepGroups(fresh, old)).locations.single().name)
         assertEquals(old, keepGroups(old, old + old))
     }
+    @Test fun scenes() {
+        val t = ("L|1|Wjazd\nL|2|Ala\n" + row(10, 1, 3, "Lampa") + "\nS|1000000007|2|90000|Dobranoc\nS|1000000008|1|0|Wyjście\nS|x|1|0|Zła\n").replace('|', '\u001f')
+        val x = parseSnapshot(t, 1000)
+        assertEquals(listOf(1_000_000_007, 1_000_000_008), x.scenes.map { it.id })
+        val c = x.find(1_000_000_007)!!
+        assertEquals(listOf(90_000L, 1L, 0L), listOf(1_000L, 90_999L, 91_000L).map { c.left(it) })
+        assertEquals(0L, x.scenes[1].left(0))
+        assertEquals(listOf(10), sections(x, emptyList()) { emptyList() }.flatMap { it.channels }.map { it.id })        // sceny nie mieszaja sie z kanalami
+        assertEquals(listOf("Ala", "Wjazd"), sceneSections(x, emptyList()).map { it.location.name })
+        assertEquals(listOf(1_000_000_008, null, 10, null), tileSlots(sections(x, emptyList()) { emptyList() }, listOf(1_000_000_008, -8, 10, 0), x.groups + x.scenes).map { it?.id })
+        assertNull(c.reading)
+        assertEquals(SCENE_ICON, tileIcon(c.icon))
+        val saved = parseSnapshot(withoutTimes(t), 1000)                                             // zapisana lista nie udaje, ze scena trwa
+        assertEquals(listOf(0L, 0L), saved.scenes.map { it.endsAt })
+        assertEquals(x.channels, saved.channels)
+        assertEquals(2, parseSnapshot(keepGroups("L\u001f1\u001fNowa\n", withoutTimes(t))).scenes.size)
+        assertEquals(t, keepGroups(t, t))
+        assertEquals(listOf("0:01", "1:00", "1:30", "1:00:00", "2:05:09"), listOf(1L, 59_001L, 90_000L, 3_600_000L, 7_509_000L).map { leftText(it) })
+    }
     @Test fun updates() {
         assertEquals(listOf(true, false, true, false, false), listOf(newer("0.10.0", "0.9.1"), newer("0.4.0", "0.4.0"), newer("1.0", "0.9.9"), newer("0.4", "0.4.0"), newer("", "0.4.0")))
         assertEquals("0.3.2", versionFromTag("https://github.com/Lector81/SuplaWear/releases/tag/v0.3.2"))

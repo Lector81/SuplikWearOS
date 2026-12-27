@@ -162,15 +162,19 @@ class Supla(private val store: Store) {
                             val fresh = n.snapshot()
                             val t = if (now - listAt > 5000) fresh else keepGroups(fresh, store.cache)
                             kept = t.length != fresh.length
-                            store.cache = t
+                            store.cache = withoutTimes(t)
                             store.cacheTime = System.currentTimeMillis()
-                            data.value = parseSnapshot(t)
+                            data.value = parseSnapshot(t, now)
                             set(Link.OK)
                             loaded.countDown()
                         } else if (shown < 0 && now - registeredAt > 6000) { shown = n.changes; data.value = Snapshot(); set(Link.OK) }
                         if (n.actionSeq != action) {
                             action = n.actionSeq
-                            if (n.actionResult != SuplaNative.RESULT_OK) messages.tryEmit("Serwer odrzucił polecenie")
+                            when (n.actionResult) {
+                                SuplaNative.RESULT_OK -> {}
+                                SuplaNative.RESULT_INACTIVE -> messages.tryEmit("Ta scena jest teraz nieaktywna")       // poza godzinami ustawionymi w SUPLA Cloud
+                                else -> messages.tryEmit("Serwer odrzucił polecenie")
+                            }
                         }
                     }
                     else -> if (now - began > 20000) return "Serwer nie odpowiada" to 0L

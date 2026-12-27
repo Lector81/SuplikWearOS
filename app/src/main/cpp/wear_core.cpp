@@ -28,6 +28,7 @@ bool WearCore::begin(const char *email, const uint8_t guid[16], const uint8_t au
 void WearCore::end() { proto.end(); in_.clear(); out_.clear(); }
 
 bool WearCore::step(uint32_t nowMs) {
+  proto.setNow(nowMs);
   // jedno iterate() obsluguje najwyzej jeden pakiet; po wyczerpaniu wejscia kilka obiegow dla pakietow w kolejkach srpc
   for (int extra = 0, i = 0; extra < 6 && i < 20000; i++) {
     if (!proto.iterate()) return false;
@@ -47,6 +48,7 @@ static std::string clean(const char *s) {           // separatory nie moga wysta
 
 // Linie rozdzielone '\n', pola '\x1f':
 //   L id nazwa
+//   S id lokalizacja ileJeszczeMs nazwa          (scena)
 //   C id lokalizacja funkcja rodzaj ikona kolor online wlaczony bramaStan poziom maSuwak maTemp temp10 maZadana zadana10 zadanaDo10 zakres tryb nazwa rodzajNazwa stan zuzycie szczegoly
 // zuzycie = odczyt licznika przypisanego do przekaznika, szczegoly = pomiary i stany przypisanych kanalow, wiersze rozdzielone '\x1e'
 static std::string number(double v, int dec) {
@@ -233,6 +235,8 @@ std::string WearCore::snapshot() const {
     r += b;
     r += clean(g.caption[0] ? g.caption : chanFuncName(g.func)) + "\x1f" + chanFuncName(g.func) + "\x1f" + v.state + "\x1f\x1f" + v.details + "\n";
   }
+  if (proto.scenesDone()) for (const SuplaScene &s : proto.scenes())
+    r += "S\x1f" + std::to_string(SCENE_ID + s.id) + "\x1f" + std::to_string(s.location) + "\x1f" + std::to_string(proto.sceneLeft(s)) + "\x1f" + clean(s.caption[0] ? s.caption : "Scena") + "\n";
   for (int i = 0; i < proto.channelCount(); i++) {
     const SuplaChannel &c = *proto.channelAt(i);
     if (!c.func || hidden(c.id)) continue;          // kanal bez funkcji nic nie robi, aplikacja tez go nie pokazuje
@@ -294,6 +298,14 @@ std::string WearCore::command(int32_t id, int opNo, int param) {
   if (id < 0) {
     const SuplaGroup *g = proto.findGroup(-id);
     return g ? groupCommand(*g, op, param) : "Grupa niedostępna";
+  }
+  if (id >= SCENE_ID) {
+    const SuplaScene *s = proto.findScene(id - SCENE_ID);
+    if (!s) return "Scena niedostępna";
+    if (op != OP_A && op != OP_B) return "Niedozwolone polecenie";
+    bool running = proto.sceneLeft(*s) > 0;
+    if (running == (op == OP_A)) return running ? "Scena już trwa" : "Scena już się skończyła";
+    return proto.executeAction(id, op == OP_A ? ACTION_EXECUTE : ACTION_INTERRUPT) ? "" : "Nie udało się wysłać polecenia";
   }
   const SuplaChannel *c = proto.find(id);
   if (!c) return "Kanał niedostępny";

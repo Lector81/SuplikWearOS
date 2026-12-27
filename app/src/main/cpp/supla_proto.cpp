@@ -34,7 +34,8 @@ bool SuplaProto::begin(const SuplaProtoIO &io, const char *email, const char *pa
   rel_.clear();
   meter_.clear();
   grp_.clear();
-  complete_ = relDone_ = grpDone_ = false;
+  scn_.clear();
+  complete_ = relDone_ = grpDone_ = scnDone_ = false;
   relNew_ = true;
   resultCode_ = 0;
   state_ = SP_REGISTERING;
@@ -88,8 +89,9 @@ bool SuplaProto::sendAction(int32_t channelId, int actionId, const void *param, 
   TCS_Action a;
   memset(&a, 0, sizeof(a));
   a.ActionId = actionId;
-  a.SubjectId = channelId < 0 ? -channelId : channelId;
-  a.SubjectType = channelId < 0 ? ACTION_SUBJECT_TYPE_CHANNEL_GROUP : ACTION_SUBJECT_TYPE_CHANNEL;
+  bool scene = channelId >= SCENE_ID;
+  a.SubjectId = channelId < 0 ? -channelId : scene ? channelId - SCENE_ID : channelId;
+  a.SubjectType = channelId < 0 ? ACTION_SUBJECT_TYPE_CHANNEL_GROUP : scene ? ACTION_SUBJECT_TYPE_SCENE : ACTION_SUBJECT_TYPE_CHANNEL;
   a.ParamSize = size;
   if (size) memcpy(a.Param, param, size);
   return srpc_cs_async_execute_action(srpc_, &a) != SUPLA_RESULT_FALSE;
@@ -216,6 +218,11 @@ template <typename Pack> void SuplaProto::takePack(Pack &p) {
 
 const SuplaGroup *SuplaProto::findGroup(int32_t id) const {
   for (const SuplaGroup &g : grp_) if (g.id == id) return &g;
+  return nullptr;
+}
+
+const SuplaScene *SuplaProto::findScene(int32_t id) const {
+  for (const SuplaScene &s : scn_) if (s.id == id) return &s;
   return nullptr;
 }
 
@@ -410,9 +417,45 @@ void SuplaProto::onCall() {
       break;
     }
 
-    // Pozostale paczki (sceny...) nie sa potrzebne, ale serwer czeka na potwierdzenie.
-    case SUPLA_SC_CALL_SCENE_PACK_UPDATE:
-    case SUPLA_SC_CALL_SCENE_STATE_PACK_UPDATE:
+    case SUPLA_SC_CALL_SCENE_PACK_UPDATE: {              // jak grupy: po zmianie nazwy przychodzi tylko ta jedna scena
+      const TSC_SuplaScenePack *p = rd.data.sc_scene_pack;
+      for (int i = 0; p && i < p->count && i < SUPLA_SCENE_PACK_MAXCOUNT; i++) {
+        const TSC_SuplaScene &it = p->items[i];
+        if (it.EOL & 1) scnDone_ = true;
+        changes_++;
+        SuplaScene *s = const_cast<SuplaScene *>(findScene(it.Id));
+        if (!s) {
+          if (it.Id <= 0 || it.Id >= SCENE_ID || scn_.size() >= 1000) continue;
+          scn_.push_back(SuplaScene());
+          s = &scn_.back();
+          s->id = it.Id;
+        }
+        s->location = it.LocationId;
+        unsigned n = it.CaptionSize;
+        if (n > sizeof(s->caption)) n = sizeof(s->caption);
+        if (n > 0) memcpy(s->caption, it.Caption, n);
+        s->caption[n > 0 ? n - 1 : 0] = 0;
+      }
+      next = true;
+      break;
+    }
+
+    case SUPLA_SC_CALL_SCENE_STATE_PACK_UPDATE: {        // po starcie i po zakonczeniu sceny; czas liczony od teraz
+      const TSC_SuplaSceneStatePack *p = rd.data.sc_scene_state_pack;
+      for (int i = 0; p && i < p->count && i < SUPLA_SCENE_STATE_PACK_MAXCOUNT; i++) {
+        const TSC_SuplaSceneState &it = p->items[i];
+        SuplaScene *s = const_cast<SuplaScene *>(findScene(it.SceneId));
+        if (!s) continue;
+        uint32_t left = it.MillisecondsLeft;
+        s->running = left > 0;
+        s->endAt = now_ + (left > 2000000000u ? 2000000000u : left);
+        changes_++;
+      }
+      next = true;
+      break;
+    }
+
+    // Pozostale paczki nie sa potrzebne, ale serwer czeka na potwierdzenie.
     case SUPLA_SC_CALL_CHANNEL_STATE_PACK_UPDATE:
       next = true;
       break;

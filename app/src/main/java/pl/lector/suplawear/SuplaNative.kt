@@ -39,7 +39,7 @@ class SuplaNative {
 
     companion object {
         const val REGISTERING = 1; const val REGISTERED = 2; const val REJECTED = 3; const val VERSION_ERROR = 4
-        const val RESULT_OK = 3
+        const val RESULT_OK = 3; const val RESULT_INACTIVE = 31
         init { System.loadLibrary("suplawear") }
     }
 }

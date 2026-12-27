@@ -4,8 +4,10 @@ import java.text.Collator
 import java.util.Locale
 
 /** Rodzaje kanalow i polecenia: te same numery co w channels.h */
-object Kind { const val READONLY = 0; const val GATE = 1; const val LOCK = 2; const val SWITCH = 3; const val SHUTTER = 4; const val VALVE = 5; const val HVAC = 6 }
+object Kind { const val READONLY = 0; const val GATE = 1; const val LOCK = 2; const val SWITCH = 3; const val SHUTTER = 4; const val VALVE = 5; const val HVAC = 6; const val SCENE = 7 }
 object Op { const val HOLD = 0; const val A = 1; const val B = 2; const val STOP = 4; const val SET = 5; const val TEMP = 6; const val MANUAL = 7; const val PROGRAM = 8 }
+/** Sceny maja numery od SCENE_ID, grupy ujemne, kanaly wlasne */
+const val SCENE_ID = 1_000_000_000
 object Gate { const val CLOSED = 1; const val OPEN = 2; const val MIXED = 3 }       // MIXED tylko w grupie
 
 data class Location(val id: Int, val name: String)
@@ -19,9 +21,13 @@ data class Channel(
     val usage: String = "",
     /** Pomiary i stany kanalow przypisanych do tego kanalu */
     val details: List<String> = emptyList(),
+    /** Scena: przewidywany koniec wedlug SystemClock.elapsedRealtime(), 0 = nie trwa */
+    val endsAt: Long = 0,
 ) {
     /** Grupa kanalow: ujemny numer, w details jej sklad ze stanami */
     val group: Boolean get() = id < 0
+    /** Scena: ile ms do konca, 0 = nie trwa */
+    fun left(now: Long): Long = if (endsAt > now) endsAt - now else 0
     /** Grupa: wlaczona (otwarta) tylko czesc kanalow */
     val partly: Boolean get() = group && mode and 1 != 0
     /** Grupa: kanaly maja rozne poziomy, level to srednia */
@@ -37,21 +43,36 @@ data class Channel(
     fun setText(v: Int) = if (dual) tempText(v) + "-" + tempText(v + setTo10 - (set10 ?: 0)) + "°" else tempText(v) + "°"
 }
 
-data class Snapshot(val locations: List<Location> = emptyList(), val channels: List<Channel> = emptyList(), val groups: List<Channel> = emptyList()) {
-    fun find(id: Int) = (if (id < 0) groups else channels).firstOrNull { it.id == id }
+data class Snapshot(val locations: List<Location> = emptyList(), val channels: List<Channel> = emptyList(), val groups: List<Channel> = emptyList(), val scenes: List<Channel> = emptyList()) {
+    fun find(id: Int) = (if (id < 0) groups else if (id >= SCENE_ID) scenes else channels).firstOrNull { it.id == id }
 }
 data class Section(val location: Location, val channels: List<Channel>)
 
 fun tempText(v: Int): String = (if (v < 0) "-" else "") + Math.abs(v) / 10 + "," + Math.abs(v) % 10
 
-/** Format opisany w wear_core.cpp; uszkodzone wiersze sa pomijane */
-fun parseSnapshot(text: String): Snapshot {
+fun scene(id: Int, location: Int, name: String, endsAt: Long = 0) =
+    Channel(id, location, 0, Kind.SCENE, SCENE_ICON, 1, true, false, 0, -1, false, null, null, 0, false, 0, name, "Scena", "", endsAt = endsAt)
+
+/** Czas do konca sceny: "1:23", "2:05:00"; zaokraglony w gore, zeby nie pokazywac 0:00 */
+fun leftText(ms: Long): String {
+    val s = (ms + 999) / 1000
+    return if (s >= 3600) "%d:%02d:%02d".format(Locale.ROOT, s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(Locale.ROOT, s / 60, s % 60)
+}
+
+/** Format opisany w wear_core.cpp; uszkodzone wiersze sa pomijane. now = SystemClock.elapsedRealtime() z chwili utworzenia tekstu. */
+fun parseSnapshot(text: String, now: Long = 0): Snapshot {
     val locations = ArrayList<Location>()
     val channels = ArrayList<Channel>()
     val groups = ArrayList<Channel>()
+    val scenes = ArrayList<Channel>()
     for (line in text.split('\n')) {
         val f = line.split('\u001f')
         if (f[0] == "L" && f.size == 3) f[1].toIntOrNull()?.let { locations += Location(it, f[2]) }
+        if (f[0] == "S" && f.size == 5) {
+            val id = f[1].toIntOrNull() ?: continue
+            val left = f[3].toLongOrNull() ?: 0
+            scenes += scene(id, f[2].toIntOrNull() ?: 0, f[4], if (left > 0) now + left else 0)
+        }
         if (f[0] != "C" && f[0] != "G" || f.size != 24) continue
         val n = (1..18).map { f[it].toIntOrNull() ?: Int.MIN_VALUE }
         if (n.any { it == Int.MIN_VALUE }) continue
@@ -61,12 +82,17 @@ fun parseSnapshot(text: String): Snapshot {
             if (i(12) != 0) i(13) else null, if (i(14) != 0) i(15) else null, i(16), i(17) != 0, i(18), f[19], f[20], f[21], f[22], f[23].split('\u001e').filter { it.isNotEmpty() },
         )
     }
-    return Snapshot(locations, channels, groups)
+    return Snapshot(locations, channels, groups, scenes)
 }
 
-/** Grupy przychodza z serwera na koncu. Dopoki ich nie ma, zostaja te z poprzedniej listy, zeby nie znikaly z ekranu i kafelka. */
-fun keepGroups(now: String, before: String): String =
-    if (now.startsWith("G\u001f") || "\nG\u001f" in now) now else now + before.split('\n').filter { it.startsWith("G\u001f") }.joinToString("") { it + "\n" }
+/** Grupy i sceny przychodza z serwera na koncu. Dopoki ich nie ma, zostaja te z poprzedniej listy, zeby nie znikaly z ekranu i kafelka. */
+fun keepGroups(now: String, before: String): String = listOf("G\u001f", "S\u001f").fold(now) { t, tag ->
+    if (t.startsWith(tag) || "\n$tag" in t) t else t + before.split('\n').filter { it.startsWith(tag) }.joinToString("") { it + "\n" }
+}
+/** Do zapisu: bez odliczania scen, bo po czasie byloby nieprawdziwe */
+fun withoutTimes(text: String): String = text.split('\n').joinToString("\n") { l ->
+    if (l.startsWith("S\u001f")) l.split('\u001f').let { f -> if (f.size == 5) (f.take(3) + "0" + f[4]).joinToString("\u001f") else l } else l
+}
 
 /** Najpierw pozycje ustawione przez uzytkownika, potem nowe (jeszcze nieustawione) w kolejnosci domyslnej */
 fun <T> ordered(items: List<T>, order: List<Int>, id: (T) -> Int, default: Comparator<T>): List<T> {
@@ -119,10 +145,12 @@ fun readingTime(at: Long, now: Long, zone: java.time.ZoneId): String {
 }
 
 /** Ikona rodzaju kanalu bez jego stanu (numery z icons.h): kafelek nie zna biezacego stanu */
-fun tileIcon(icon: Int): Int = when (icon) { in 0..2 -> 0; in 3..5 -> 3; 6, 7 -> 6; 8, 9 -> 9; in 11..13 -> 11; else -> icon.coerceIn(0, 21) }
+fun tileIcon(icon: Int): Int = when (icon) { in 0..2 -> 0; in 3..5 -> 3; 6, 7 -> 6; 8, 9 -> 9; in 11..13 -> 11; else -> icon.coerceIn(0, SCENE_ICON) }
+const val SCENE_ICON = 22
 
 /** Grupy wedlug lokalizacji, w tej samej kolejnosci co kanaly */
 fun groupSections(s: Snapshot, locationOrder: List<Int>) = sections(Snapshot(s.locations, s.groups), locationOrder) { emptyList() }
+fun sceneSections(s: Snapshot, locationOrder: List<Int>) = sections(Snapshot(s.locations, s.scenes), locationOrder) { emptyList() }
 
 fun <T> List<T>.moved(from: Int, by: Int): List<T> {
     val to = from + by

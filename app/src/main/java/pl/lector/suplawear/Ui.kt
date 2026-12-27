@@ -5,6 +5,7 @@ import android.app.AlertDialog
 import android.app.RemoteInput
 import android.content.ActivityNotFoundException
 import android.content.Context
+import android.os.SystemClock
 import android.text.InputType
 import android.view.HapticFeedbackConstants
 import android.view.WindowManager
@@ -70,7 +71,7 @@ private val StateColors = listOf(Grey, Green, Red, Orange, Color(0xFFFFD23C), Co
 internal val Icons = intArrayOf(
     R.drawable.ic_ch_0, R.drawable.ic_ch_1, R.drawable.ic_ch_2, R.drawable.ic_ch_3, R.drawable.ic_ch_4, R.drawable.ic_ch_5, R.drawable.ic_ch_6, R.drawable.ic_ch_7,
     R.drawable.ic_ch_8, R.drawable.ic_ch_9, R.drawable.ic_ch_10, R.drawable.ic_ch_11, R.drawable.ic_ch_12, R.drawable.ic_ch_13, R.drawable.ic_ch_14, R.drawable.ic_ch_15,
-    R.drawable.ic_ch_16, R.drawable.ic_ch_17, R.drawable.ic_ch_18, R.drawable.ic_ch_19, R.drawable.ic_ch_20, R.drawable.ic_ch_21,
+    R.drawable.ic_ch_16, R.drawable.ic_ch_17, R.drawable.ic_ch_18, R.drawable.ic_ch_19, R.drawable.ic_ch_20, R.drawable.ic_ch_21, R.drawable.ic_ch_22,
 )
 private fun Channel.tint() = if (!online) Grey else StateColors.getOrElse(color) { Grey }
 
@@ -82,6 +83,7 @@ fun App(supla: Supla, demo: String?, open: MutableStateFlow<Int?>) {
             composable("list") { ListScreen(supla, nav) }
             composable("channel/{id}") { e -> ChannelScreen(supla, e.arguments?.getString("id")?.toIntOrNull() ?: 0) }
             composable("groups") { GroupsScreen(supla, nav) }
+            composable("scenes") { ScenesScreen(supla, nav) }
             composable("settings") { SettingsScreen(supla, nav) }
             composable("connection") { ConnectionScreen(supla) }
             composable("tile") { TileScreen(supla) { nav.navigate("tile/$it") } }
@@ -140,8 +142,17 @@ private fun ListScreen(supla: Supla, nav: NavHostController) {
             Link.ERROR -> item { Note(status.text, Orange) }
             Link.OK -> if (secs.isEmpty()) item { Note("Brak kanałów. Nadaj uprawnienia do lokalizacji w SUPLA Cloud.") }
         }
-        if (status.link != Link.NO_CONFIG && data.groups.isNotEmpty())
-            item(key = "groups") { Item("Grupy", groupSections(data, store.order("loc")).flatMap { it.channels }.joinToString { it.name }) { nav.navigate("groups") } }
+        val scenes = data.scenes.isNotEmpty()
+        if (status.link != Link.NO_CONFIG) when {
+            scenes && data.groups.isNotEmpty() -> item(key = "groups") {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    for ((t, to) in listOf("Sceny" to "scenes", "Grupy" to "groups"))
+                        Box(Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(24.dp)).background(Card).clickable(role = Role.Button) { nav.navigate(to) }, Alignment.Center) { Text(t, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+                }
+            }
+            scenes -> item(key = "groups") { Item("Sceny", sceneSections(data, store.order("loc")).flatMap { it.channels }.joinToString { it.name }) { nav.navigate("scenes") } }
+            data.groups.isNotEmpty() -> item(key = "groups") { Item("Grupy", groupSections(data, store.order("loc")).flatMap { it.channels }.joinToString { it.name }) { nav.navigate("groups") } }
+        }
         if (status.link != Link.NO_CONFIG) for (s in secs) {
             val key = s.location.id.toString()
             val closed = key in collapsed
@@ -188,6 +199,57 @@ private fun GroupsScreen(supla: Supla, nav: NavHostController) {
     }
 }
 
+// ---------------- Sceny ----------------
+/** Biezacy czas odswiezany tylko wtedy, gdy ktoras scena trwa */
+@Composable
+private fun rememberNow(scenes: List<Channel>): Long {
+    var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    LaunchedEffect(scenes) {
+        do { now = SystemClock.elapsedRealtime(); val any = scenes.any { it.left(now) > 0 }; if (any) delay(250) } while (any)
+    }
+    return now
+}
+
+@Composable
+private fun ScenesScreen(supla: Supla, nav: NavHostController) {
+    val data by supla.data.collectAsStateWithLifecycle()
+    val status by supla.status.collectAsStateWithLifecycle()
+    val secs = remember(data) { sceneSections(data, supla.settings.order("loc")) }
+    val now = rememberNow(data.scenes)
+    Page {
+        item { Title("Sceny") }
+        if (secs.isEmpty()) item { Note("Brak scen. Utworzysz je w SUPLA Cloud.") }
+        for (s in secs) {
+            if (secs.size > 1) item(key = "l${s.location.id}") { SectionName(s.location.name) }
+            items(s.channels, key = { "s${it.id}" }) { c ->
+                val left = c.left(now)
+                ChannelRow(if (left > 0) c.copy(state = "Trwa, " + leftText(left), color = 4) else c, status.link == Link.OK) { nav.navigate("channel/${c.id}") }
+            }
+        }
+    }
+}
+
+/** Uruchomienie wymaga przytrzymania, bo scena moze otwierac bramy; przerwanie dziala od razu */
+@Composable
+private fun SceneScreen(supla: Supla, c: Channel, link: Link) {
+    val left = c.left(rememberNow(remember(c) { listOf(c) }))
+    val ok = link == Link.OK
+    Page(rememberScalingLazyListState(initialCenterItemIndex = 0), top = true) {
+        item {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(c.name, Modifier.padding(horizontal = 16.dp), textAlign = TextAlign.Center, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Icon(painterResource(R.drawable.ic_ch_22), null, Modifier.padding(vertical = 2.dp).size(30.dp), tint = if (!ok) Grey else if (left > 0) StateColors[4] else Green)
+                if (left > 0) Text("Trwa, jeszcze " + leftText(left), color = StateColors[4], fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                if (!ok) Text(if (link == Link.CONNECTING) "Łączenie..." else "Brak połączenia", color = Orange, fontSize = 13.sp)
+            }
+        }
+        if (left > 0) {
+            item { Choice(ok, listOf(Triple("Przerwij", false) { supla.send(c.id, Op.B) })) }
+            item { Note("Przerwanie nie cofa tego, co scena już zrobiła.") }
+        } else item { HoldButton("Uruchom", ok) { supla.send(c.id, Op.A) } }
+    }
+}
+
 @Composable private fun SectionName(t: String) =
     Text(t, Modifier.fillMaxWidth().padding(vertical = 6.dp), textAlign = TextAlign.Center, color = Green, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
 
@@ -197,10 +259,11 @@ private fun ChannelScreen(supla: Supla, id: Int) {
     val data by supla.data.collectAsStateWithLifecycle()
     val status by supla.status.collectAsStateWithLifecycle()
     val c = data.find(id)
+    if (c?.kind == Kind.SCENE) { SceneScreen(supla, c, status.link); return }
     val can = c != null && c.online && status.link == Link.OK
     val readonly = c == null || c.kind == Kind.READONLY
     Page(rememberScalingLazyListState(initialCenterItemIndex = 0), top = !readonly) {
-        if (c == null) { item { Note(if (id < 0) "Tej grupy nie ma już na liście." else "Tego kanału nie ma już na liście.") }; return@Page }
+        if (c == null) { item { Note(if (id < 0) "Tej grupy nie ma już na liście." else if (id >= SCENE_ID) "Tej sceny nie ma już na liście." else "Tego kanału nie ma już na liście.") }; return@Page }
         item {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(c.name, Modifier.padding(horizontal = 16.dp), textAlign = TextAlign.Center, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = if (readonly) 2 else 1, overflow = TextOverflow.Ellipsis)
@@ -332,7 +395,7 @@ private fun SettingsScreen(supla: Supla, nav: NavHostController) {
         item { Title("Ustawienia") }
         item { Item("Połączenie", when (status.link) { Link.OK -> "Połączono"; Link.CONNECTING -> "Łączenie..."; Link.NO_CONFIG -> "Nieustawione"; Link.ERROR -> "Błąd" }) { nav.navigate("connection") } }
         item { Item("Kolejność", "Lokalizacje i kanały") { nav.navigate("order") } }
-        item { Item("Kafelek", if (supla.data.value.groups.isEmpty()) "Wybór kanałów" else "Kanały i grupy") { nav.navigate("tile") } }
+        item { Item("Kafelek", supla.data.value.let { if (it.groups.isEmpty() && it.scenes.isEmpty()) "Wybór kanałów" else if (it.scenes.isEmpty()) "Kanały i grupy" else if (it.groups.isEmpty()) "Kanały i sceny" else "Kanały, grupy, sceny" }) { nav.navigate("tile") } }
         item { Item("Aktualizacje", (update as? Updater.State.Available)?.let { "Nowa wersja ${it.r.version}" } ?: "Masz ${BuildConfig.VERSION_NAME}") { nav.navigate("update") } }
         item { Note("Suplik ${BuildConfig.VERSION_NAME} by Lector") }
     }
@@ -463,11 +526,11 @@ private fun TileScreen(supla: Supla, pick: (Int) -> Unit) {
     val store = supla.settings
     val data by supla.data.collectAsStateWithLifecycle()
     var saved by remember { mutableStateOf(store.tile) }
-    val slots = tileSlots(sections(data, store.order("loc")) { store.order("ch$it") }, saved, data.groups)
+    val slots = tileSlots(sections(data, store.order("loc")) { store.order("ch$it") }, saved, data.groups + data.scenes)
     Page {
         item { Title("Kafelek") }
         if (data.channels.isEmpty()) { item { Note("Najpierw otwórz aplikację i poczekaj na listę kanałów.") }; return@Page }
-        item { Note(if (saved.isEmpty()) "Teraz: pierwsze kanały z listy. Dotknij, żeby zmienić." else "Dotknij miejsca, żeby zmienić kanał lub grupę.") }
+        item { Note(if (saved.isEmpty()) "Teraz: pierwsze kanały z listy. Dotknij, żeby zmienić." else "Dotknij miejsca, żeby zmienić, co się w nim pokazuje.") }
         itemsIndexed(slots) { i, c -> Item(c?.name ?: "Puste", "miejsce ${i + 1}") { pick(i) } }
         if (saved.isNotEmpty()) item { Item("Wybór automatyczny", "pierwsze kanały z listy") { store.tile = emptyList(); saved = emptyList() } }
         item { Note("Czujniki i termostaty pokazują ostatni odczyt. Odświeża się, gdy patrzysz na kafelek.") }
@@ -479,13 +542,13 @@ private fun TilePick(supla: Supla, slot: Int, done: () -> Unit) {
     val store = supla.settings
     val data by supla.data.collectAsStateWithLifecycle()
     val secs = remember(data) { sections(data, store.order("loc")) { store.order("ch$it") } }
-    val now = tileSlots(secs, store.tile, data.groups).map { it?.id ?: 0 }
+    val now = tileSlots(secs, store.tile, data.groups + data.scenes).map { it?.id ?: 0 }
     fun set(id: Int) { if (slot in now.indices) store.tile = tilePick(now, slot, id); done() }
     Page {
         item { Title("Miejsce ${slot + 1}") }
         item { Item("Puste") { set(0) } }
-        val groups = groupSections(data, store.order("loc")).flatMap { it.channels }
-        for (s in secs + listOfNotNull(Section(Location(0, "Grupy"), groups).takeIf { groups.isNotEmpty() })) {
+        val extra = listOf(Section(Location(0, "Grupy"), groupSections(data, store.order("loc")).flatMap { it.channels }), Section(Location(-1, "Sceny"), sceneSections(data, store.order("loc")).flatMap { it.channels }))
+        for (s in secs + extra.filter { it.channels.isNotEmpty() }) {
             item(key = "l${s.location.id}") { SectionName(s.location.name) }
             items(s.channels, key = { "c${it.id}" }) { c ->
                 Chip(

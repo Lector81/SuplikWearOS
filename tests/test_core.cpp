@@ -108,6 +108,21 @@ static void sendMembers() {
   p->items[p->count - 1].EOL = 1;
   srpc_sc_async_channelgroup_relation_pack_update(srv, p); free(p);
 }
+static const char *sceneName[] = {"Dobranoc", "Wychodzę z domu", ""};
+static void sendScenes(int only = -1) {              // jak supla-server: znacznik konca takze przy zmianie jednej sceny
+  auto *p = (TSC_SuplaScenePack *)calloc(1, sizeof(TSC_SuplaScenePack));
+  for (int k = 0; k < 3; k++) {
+    if (only >= 0 && k != only) continue;
+    auto &i = p->items[p->count++]; i.Id = 7 + k; i.LocationId = 10 + k; snprintf(i.Caption, sizeof(i.Caption), "%s", sceneName[k]); i.CaptionSize = strlen(sceneName[k]) + 1;
+  }
+  p->items[p->count - 1].EOL = 1;
+  srpc_sc_async_scene_pack_update(srv, p); free(p);
+}
+static void sendSceneState(int id, unsigned left) {
+  auto *p = (TSC_SuplaSceneStatePack *)calloc(1, sizeof(TSC_SuplaSceneStatePack));
+  p->count = 1; p->items[0].SceneId = id; p->items[0].MillisecondsFromStart = 500; p->items[0].MillisecondsLeft = left; p->items[0].EOL = 1;
+  srpc_sc_async_scene_state_pack_update(srv, p); free(p);
+}
 static void sendValue(int id, int value, int closed = -1) {
   TSC_SuplaChannelValue_B v; memset(&v, 0, sizeof(v)); v.Id = id; v.online = 1; v.value.value[0] = value;
   if (closed >= 0) { v.value.sub_value[0] = closed; v.value.sub_value_type = SUBV_TYPE_SENSOR; }
@@ -132,6 +147,8 @@ static void sCall(void *s, unsigned _supla_int_t, unsigned _supla_int_t, void *,
       sendExtended();
     } else if (chPart == 100) { chPart++; sendGroups(); }
     else if (chPart == 101) { chPart++; sendMembers(); }
+    else if (chPart == 102) { chPart++; sendScenes(); }
+    else if (chPart == 103) { chPart++; sendSceneState(8, 0); }
   } else if (rd.call_id == SUPLA_CS_CALL_EXECUTE_ACTION) {
     lastAction = rd.data.cs_action->ActionId; lastId = rd.data.cs_action->SubjectId; lastType = rd.data.cs_action->SubjectType; actions++;
     if (lastAction == ACTION_HVAC_SET_PARAMETERS) memcpy(&hvac, rd.data.cs_action->Param, sizeof(hvac));
@@ -141,6 +158,7 @@ static void sCall(void *s, unsigned _supla_int_t, unsigned _supla_int_t, void *,
 }
 static bool gateClosed = true, lampOn = false;
 static void onAction() {                    // tryb serwera: urzadzenia naprawde zmieniaja stan
+  if (lastType == ACTION_SUBJECT_TYPE_SCENE) { sendSceneState(lastId, lastAction == ACTION_EXECUTE ? 90000 : 0); return; }
   if (lastType == ACTION_SUBJECT_TYPE_CHANNEL_GROUP) {
     if (lastId == 1) for (int id : {107, 118}) sendValue(id, lastAction == ACTION_TURN_ON);
     return;
@@ -164,7 +182,7 @@ static int serve() {
     if (n > 0) c2s.append(b, n);
     lastAction = 0;
     for (int i = 0; i < 10; i++) srpc_iterate_device(srv);
-    if (lastAction) { fprintf(stderr, "akcja %d %s %d\n", lastAction, lastType == ACTION_SUBJECT_TYPE_CHANNEL_GROUP ? "grupa" : "kanal", lastId); onAction(); for (int i = 0; i < 10; i++) srpc_iterate_device(srv); }
+    if (lastAction) { fprintf(stderr, "akcja %d %s %d\n", lastAction, lastType == ACTION_SUBJECT_TYPE_CHANNEL_GROUP ? "grupa" : lastType == ACTION_SUBJECT_TYPE_SCENE ? "scena" : "kanal", lastId); onAction(); for (int i = 0; i < 10; i++) srpc_iterate_device(srv); }
     while (!s2c.empty()) { int w = (int)write(1, s2c.data(), s2c.size()); if (w <= 0) return 1; s2c.erase(0, w); }
   }
 }
@@ -184,7 +202,7 @@ static std::vector<std::vector<std::string>> parse(const std::string &s) {
   while (std::getline(in, l)) { std::vector<std::string> v; std::stringstream li(l); while (std::getline(li, f, '\x1f')) v.push_back(f); if (l.back() == '\x1f') v.push_back(""); r.push_back(v); }
   return r;
 }
-static std::vector<std::string> row(WearCore &c, const char *id) { for (auto &v : parse(c.snapshot())) if ((v[0] == "C" || v[0] == "G") && v[1] == id) return v; return std::vector<std::string>(24); }
+static std::vector<std::string> row(WearCore &c, const char *id) { for (auto &v : parse(c.snapshot())) if ((v[0] == "C" || v[0] == "G" || v[0] == "S") && v[1] == id) return v; return std::vector<std::string>(24); }
 
 int main(int argc, char **argv) {
   TsrpcParams sp; srpc_params_init(&sp); sp.data_read = sRead; sp.data_write = sWrite; sp.on_remote_call_received = sCall;
@@ -198,8 +216,8 @@ int main(int argc, char **argv) {
   say("zarejestrowany", c.proto.state() == SP_REGISTERED && !strcmp(softVer, "SuplaWear 1.0"));
   say("lista kompletna, 73 kanaly z kilku paczek", c.proto.listComplete() && c.proto.channelCount() == TOTAL);
   auto rows = parse(c.snapshot());
-  int nl = 0, nc = 0, ng = 0; bool cols = true; std::map<std::string, std::string> loc;
-  for (auto &v : rows) { if (v[0] == "L") { nl++; loc[v[1]] = v[2]; } else { (v[0] == "G" ? ng : nc)++; cols &= v.size() == 24; } }
+  int nl = 0, nc = 0, ng = 0, ns = 0; bool cols = true; std::map<std::string, std::string> loc;
+  for (auto &v : rows) { if (v[0] == "L") { nl++; loc[v[1]] = v[2]; } else if (v[0] == "S") ns++; else { (v[0] == "G" ? ng : nc)++; cols &= v.size() == 24; } }
   say("3 lokalizacje, nazwa bez znakow sterujacych", nl == 3 && loc["10"] == "Parter" && loc["11"] == "Piętro II" && loc["12"] == "Ogród");
   say("bez kanalu bez funkcji i 7 przypisanych, 24 pola w kazdym wierszu", nc == TOTAL - 8 && cols);
   bool gone = true; for (const char *id : {"102", "106", "109", "110", "112", "114", "117"}) gone &= row(c, id)[1].empty();
@@ -240,6 +258,18 @@ int main(int argc, char **argv) {
   was = actions; say("brama bez osobnego dostepu: odmowa", !c.command(-3, OP_B, 0).empty()); pump(c); say("nic nie wyslano (4)", actions == was);
   sendValue(901, 0); pump(c); G = row(c, "-3"); was = actions; say("brama bez czujnika: zwykly impuls, bez zgadywania", G[9] == "0" && !c.command(-3, OP_A, 0).empty() && c.command(-3, OP_HOLD, 0).empty()); pump(c); say("impuls do calej grupy", actions == was + 1 && lastId == 3);
   say("nieznanej grupy i termometrow nie da sie sterowac", !c.command(-77, OP_A, 0).empty() && !c.command(-5, OP_A, 0).empty());
+
+  auto S = row(c, "1000000007"); say("sceny: 3, zadna nie trwa, bez nazwy = Scena", ns == 3 && S.size() == 5 && S[2] == "10" && S[3] == "0" && S[4] == "Dobranoc" && row(c, "1000000009")[4] == "Scena");
+  was = actions; say("sceny, ktora nie trwa, nie da sie przerwac", !c.command(1000000007, OP_B, 0).empty() && !c.command(1000000007, OP_HOLD, 0).empty() && !c.command(1000000099, OP_A, 0).empty()); pump(c); say("nic nie wyslano (5)", actions == was);
+  say("scena: uruchom", c.command(1000000007, OP_A, 0).empty()); pump(c); say("polecenie idzie do sceny", lastAction == ACTION_EXECUTE && lastId == 7 && lastType == ACTION_SUBJECT_TYPE_SCENE);
+  sendSceneState(7, 90000); pump(c, 5000); say("scena trwa: 90 s", row(c, "1000000007")[3] == "90000" && row(c, "1000000008")[3] == "0");
+  c.step(35000); say("odliczanie: 60 s", row(c, "1000000007")[3] == "60000");
+  was = actions; say("trwajacej sceny nie uruchamiamy drugi raz", !c.command(1000000007, OP_A, 0).empty()); pump(c, 35000); say("nic nie wyslano (6)", actions == was);
+  sceneName[0] = "Noc"; sendScenes(0); pump(c, 35000); say("zmiana nazwy jednej sceny nie gubi stanu ani pozostalych", row(c, "1000000007")[4] == "Noc" && row(c, "1000000007")[3] == "60000" && row(c, "1000000008")[4] == "Wychodzę z domu");
+  c.command(1000000007, OP_B, 0); pump(c, 35000); say("scena: przerwij", lastAction == ACTION_INTERRUPT && lastId == 7 && lastType == ACTION_SUBJECT_TYPE_SCENE);
+  sendSceneState(7, 0); pump(c, 35000); say("scena przerwana", row(c, "1000000007")[3] == "0");
+  sendSceneState(7, 5000); pump(c, 4294966000u); c.step(3000); say("odliczanie przez przepelnienie zegara", row(c, "1000000007")[3] == "704");
+  c.step(4000); say("po czasie scena sama przestaje trwac", row(c, "1000000007")[3] == "0" && c.command(1000000007, OP_A, 0).empty()); pump(c, 5000);
 
   uint32_t before = c.proto.changeCounter();
   TSC_SuplaChannelValue_B v; memset(&v, 0, sizeof(v)); v.Id = 100; v.online = 1; v.value.sub_value_type = SUBV_TYPE_SENSOR;

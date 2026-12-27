@@ -38,6 +38,15 @@ struct SuplaGroup {
   std::vector<int32_t> members;     // moga tu byc kanaly, do ktorych zegarek nie ma osobnego dostepu (func = 0)
 };
 
+// Scena. W calej aplikacji ma numer SCENE_ID + id, zeby nie pomylic jej z kanalem ani z grupa.
+enum : int32_t { SCENE_ID = 1000000000 };
+struct SuplaScene {
+  int32_t id, location;
+  char caption[96];
+  bool running;
+  uint32_t endAt;                   // przewidywany koniec wedlug zegara z setNow()
+};
+
 struct SuplaProtoIO {
   int (*read)(void *buf, int n, void *ctx);          // >0 = bajty, -1 = brak danych, 0 = polaczenie zamkniete
   int (*write)(const void *buf, int n, void *ctx);   // liczba zapisanych bajtow, <=0 = blad
@@ -60,7 +69,9 @@ class SuplaProto {
   bool iterate();
   void pingIfNeeded(uint32_t nowMs);
 
-  // W poleceniach numer ujemny oznacza grupe
+  void setNow(uint32_t nowMs) { now_ = nowMs; }              // przed iterate(): do odliczania scen
+
+  // W poleceniach numer ujemny oznacza grupe, od SCENE_ID scene
   bool executeAction(int32_t channelId, int actionId);
   // token do SUPLA Cloud, taki sam jak dostaje aplikacja na telefonie; wynik w cloudToken()
   bool requestToken();
@@ -83,6 +94,14 @@ class SuplaProto {
   const std::vector<SuplaGroup> &groups() const { return grp_; }
   bool groupsDone() const { return grpDone_; }
   const SuplaGroup *findGroup(int32_t id) const;
+  // Sceny: tak samo, bez scen na koncie nie przychodzi nic
+  const std::vector<SuplaScene> &scenes() const { return scn_; }
+  bool scenesDone() const { return scnDone_; }
+  const SuplaScene *findScene(int32_t id) const;
+  uint32_t sceneLeft(const SuplaScene &s) const {            // ile ms do konca, 0 = nie trwa
+    int32_t left = (int32_t)(s.endAt - now_);
+    return s.running && left > 0 ? left : 0;
+  }
   const SuplaMeter *meter(int32_t channelId) const;
   const SuplaChannel *channelAt(int i) const { return (i >= 0 && i < channelCount()) ? &ch_[i] : nullptr; }
   const SuplaChannel *find(int32_t id) const;
@@ -110,6 +129,9 @@ class SuplaProto {
   std::vector<SuplaMeter> meter_;
   std::vector<SuplaGroup> grp_;
   bool grpDone_ = false;
+  std::vector<SuplaScene> scn_;
+  bool scnDone_ = false;
+  uint32_t now_ = 0;
   bool complete_ = false, relDone_ = false;
   bool relNew_ = true;   // nastepna paczka powiazan zaczyna pelna liste od nowa
   char token_[257] = "";

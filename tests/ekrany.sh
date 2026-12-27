@@ -33,6 +33,11 @@ shot 43_grupa_bram channel/-3
 shot 43b_grupa_bram_nizej channel/-3 "input swipe 190 300 190 80 400"
 shot 44_grupa_bram_bez_czujnika channel/-4
 shot 45_kafelek_wybor_grupy tile/0 "input swipe 190 340 190 20 100"
+shot 50_sceny scenes
+shot 51_scena channel/1000000001
+shot 52_scena_trwa channel/1000000002
+shot 53_scena_przytrzymana channel/1000000003 "input swipe 190 230 190 230 1300"
+shot 54_kafelek_wybor_sceny tile/0 "input swipe 190 340 190 20 60"
 shot 10_ustawienia settings
 shot 10b_ustawienia_nizej settings "input swipe 190 300 190 80 400"
 shot 11_polaczenie connection
@@ -67,6 +72,12 @@ adb shell am force-stop pl.lector.suplawear
 adb shell am start -W -n pl.lector.suplawear/.MainActivity --es email ja@example.com --es server 10.0.2.2 --es channel -1; sleep 10
 adb exec-out screencap -p > ekrany/23_grupa_polaczona.png
 adb shell input tap 100 232; sleep 3; adb exec-out screencap -p > ekrany/24_grupa_po_poleceniu.png
+# Scena: uruchomienie przytrzymaniem, odliczanie, przerwanie
+adb shell am force-stop pl.lector.suplawear
+adb shell am start -W -n pl.lector.suplawear/.MainActivity --es email ja@example.com --es server 10.0.2.2 --es channel 1000000007; sleep 10
+adb exec-out screencap -p > ekrany/25_scena_polaczona.png
+adb shell input swipe 190 220 190 220 1500; sleep 4; adb exec-out screencap -p > ekrany/26_scena_uruchomiona.png
+adb shell input tap 190 220; sleep 3; adb exec-out screencap -p > ekrany/27_scena_przerwana.png
 adb shell input keyevent KEYCODE_HOME; sleep 3
 # Ikona na liscie aplikacji (tylko do obejrzenia)
 adb shell input keyevent 264; sleep 3; adb exec-out screencap -p > ekrany/29_lista_aplikacji.png
@@ -77,9 +88,9 @@ adb shell am broadcast -a com.google.android.wearable.app.DEBUG_SYSUI --es opera
 adb exec-out screencap -p > ekrany/30_kafelek.png
 adb shell input tap 120 130; sleep 5; adb exec-out screencap -p > ekrany/31_kanal_z_kafelka.png
 adb shell dumpsys activity activities | grep -m 3 -i "resumed" | tee -a ekrany/kafelek.txt
-# Kafelek z odczytami (termometr, termostat, grupa, brama): po minucie spojrzenie na niego laczy sie z serwerem i rozlacza, bez otwierania aplikacji
+# Kafelek z odczytami (termometr, termostat, grupa, scena): po minucie spojrzenie na niego laczy sie z serwerem i rozlacza, bez otwierania aplikacji
 adb shell am force-stop pl.lector.suplawear
-adb shell am start -W -n pl.lector.suplawear/.MainActivity --es email ja@example.com --es server 10.0.2.2 --es tile 115,101,-1,100; sleep 10
+adb shell am start -W -n pl.lector.suplawear/.MainActivity --es email ja@example.com --es server 10.0.2.2 --es tile 115,101,-1,1000000008; sleep 10
 adb shell input keyevent KEYCODE_HOME; sleep 63
 ile() { grep -c "^$1" ekrany/serwer.txt; }
 P=$(ile polaczenie)
@@ -98,4 +109,4 @@ adb logcat -d | grep -E "AndroidRuntime|suplawear|FATAL" | tail -100 > ekrany/dz
 # Instalator dla Windows na emulatorze zegarka: ma rozpoznac zegarek i wgrac aplikacje
 echo | pwsh -NoProfile -File instalator/instaluj.ps1 -Adb "$(command -v adb)" -Apk SuplaWear.apk -Port 5037 | tee ekrany/instalator.txt
 tests/aktualizacja.sh
-grep -q "Aktualizacja dziala" ekrany/aktualizacja.txt && grep -q "Gotowe!" ekrany/instalator.txt && ! grep -q "FATAL EXCEPTION" ekrany/dziennik.txt && grep -q "odswiezanie dziala" ekrany/odswiezanie.txt && grep -q "^akcja 60 kanal" ekrany/serwer.txt && grep -q "^akcja 60 grupa 1$" ekrany/serwer.txt && grep -q "topResumedActivity=.*suplawear" ekrany/kafelek.txt
+grep -q "Aktualizacja dziala" ekrany/aktualizacja.txt && grep -q "Gotowe!" ekrany/instalator.txt && ! grep -q "FATAL EXCEPTION" ekrany/dziennik.txt && grep -q "odswiezanie dziala" ekrany/odswiezanie.txt && grep -q "^akcja 60 kanal" ekrany/serwer.txt && grep -q "^akcja 60 grupa 1$" ekrany/serwer.txt && grep -q "^akcja 3000 scena 7$" ekrany/serwer.txt && grep -q "^akcja 3001 scena 7$" ekrany/serwer.txt && grep -q "topResumedActivity=.*suplawear" ekrany/kafelek.txt
