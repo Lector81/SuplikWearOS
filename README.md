@@ -23,8 +23,6 @@ na przykład Galaxy Watch4 i nowsze. Łączy się bezpośrednio z Twoim serwerem
 
 ![Ekrany: lista według lokalizacji, brama, timer, trwająca scena, termostat, kafelek, grupa świateł i aktualizacja z zegarka](grafiki/ekrany.png)
 
-> **Nowa nazwa:** do wersji 0.4.0 aplikacja nazywała się Supla Wear. Wystarczy ją zaktualizować, ustawienia zostaną.
-
 ## Potwierdzone zegarki
 
 Na tych modelach aplikacja działa według [użytkowników forum SUPLA](https://forum.supla.org/viewtopic.php?t=19308):
