@@ -179,7 +179,7 @@ private fun ListScreen(supla: Supla, nav: NavHostController) {
 private fun ChannelRow(c: Channel, live: Boolean, onClick: () -> Unit) = Chip(
     onClick = onClick, modifier = Modifier.fillMaxWidth(), colors = ChipDefaults.secondaryChipColors(backgroundColor = Card),
     icon = { Icon(painterResource(Icons.getOrElse(c.icon) { R.drawable.ic_ch_18 }), null, Modifier.size(28.dp), tint = if (live) c.tint() else Grey) },
-    label = { Text(c.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+    label = { Text(c.name, maxLines = if (c.summary.isEmpty()) 2 else 1, overflow = TextOverflow.Ellipsis) },
     secondaryLabel = c.summary.takeIf { it.isNotEmpty() }?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (live) c.tint() else Grey) } },
 )
 

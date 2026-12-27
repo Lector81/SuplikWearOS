@@ -2,6 +2,13 @@
 
 Nowy numer `versionName` w `app/build.gradle.kts` razem z opisem tutaj tworzy nowe wydanie.
 
+## 0.7.0
+
+- **Sceny z SUPLA Cloud:** nowy przycisk **Sceny** na górze listy, obok **Grup**.
+- Scenę uruchamiasz przytrzymaniem przycisku, bo może otwierać bramy.
+- Gdy scena trwa, widać odliczanie do końca i przycisk **Przerwij**.
+- Scenę możesz też wstawić na kafelek: **Ustawienia → Kafelek**. Dotknięcie otwiera jej stronę i niczego nie uruchamia.
+
 ## 0.6.0
 
 - **Grupy z SUPLA Cloud:** nowy przycisk **Grupy** na górze listy. Jednym dotknięciem włączysz wszystkie światła albo zasłonisz wszystkie rolety.
