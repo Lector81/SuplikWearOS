@@ -38,6 +38,12 @@ shot 51_scena channel/1000000001
 shot 52_scena_trwa channel/1000000002
 shot 53_scena_przytrzymana channel/1000000003 "input swipe 190 230 190 230 1300"
 shot 54_kafelek_wybor_sceny tile/0 "input swipe 190 340 190 20 60"
+shot 60_kanal_z_timerem channel/5
+shot 61_timer timer/5
+shot 62_timer_plus timer/5 "input swipe 340 214 340 214 2500"
+shot 63_kanal_timer_trwa channel/12
+shot 64_timer_trwa timer/12
+shot 65_timer_na_liscie list "input swipe 190 300 190 20 250"
 shot 10_ustawienia settings
 shot 10b_ustawienia_nizej settings "input swipe 190 300 190 80 400"
 shot 11_polaczenie connection
@@ -78,6 +84,12 @@ adb shell am start -W -n pl.lector.suplawear/.MainActivity --es email ja@example
 adb exec-out screencap -p > ekrany/25_scena_polaczona.png
 adb shell input swipe 190 220 190 220 1500; sleep 4; adb exec-out screencap -p > ekrany/26_scena_uruchomiona.png
 adb shell input tap 190 220; sleep 3; adb exec-out screencap -p > ekrany/27_scena_przerwana.png
+# Timer: Lampa 11, wejscie ze strony kanalu, 5 min, odliczanie, przerwanie z wylaczeniem
+adb shell am force-stop pl.lector.suplawear
+adb shell am start -W -n pl.lector.suplawear/.MainActivity --es email ja@example.com --es server 10.0.2.2 --es channel 111; sleep 10
+adb shell input tap 190 330; sleep 3; adb exec-out screencap -p > ekrany/70_timer_polaczony.png
+adb shell input tap 64 130; sleep 1; adb shell input tap 190 312; sleep 4; adb exec-out screencap -p > ekrany/71_timer_odlicza.png
+adb shell input tap 190 214; sleep 3; adb exec-out screencap -p > ekrany/72_timer_przerwany.png
 adb shell input keyevent KEYCODE_HOME; sleep 3
 # Ikona na liscie aplikacji (tylko do obejrzenia)
 adb shell input keyevent 264; sleep 3; adb exec-out screencap -p > ekrany/29_lista_aplikacji.png

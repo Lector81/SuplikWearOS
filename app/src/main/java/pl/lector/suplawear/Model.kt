@@ -5,7 +5,7 @@ import java.util.Locale
 
 /** Rodzaje kanalow i polecenia: te same numery co w channels.h */
 object Kind { const val READONLY = 0; const val GATE = 1; const val LOCK = 2; const val SWITCH = 3; const val SHUTTER = 4; const val VALVE = 5; const val HVAC = 6; const val SCENE = 7 }
-object Op { const val HOLD = 0; const val A = 1; const val B = 2; const val STOP = 4; const val SET = 5; const val TEMP = 6; const val MANUAL = 7; const val PROGRAM = 8 }
+object Op { const val HOLD = 0; const val A = 1; const val B = 2; const val STOP = 4; const val SET = 5; const val TEMP = 6; const val MANUAL = 7; const val PROGRAM = 8; const val TIMER = 9 }
 /** Sceny maja numery od SCENE_ID, grupy ujemne, kanaly wlasne */
 const val SCENE_ID = 1_000_000_000
 object Gate { const val CLOSED = 1; const val OPEN = 2; const val MIXED = 3 }       // MIXED tylko w grupie
@@ -21,12 +21,14 @@ data class Channel(
     val usage: String = "",
     /** Pomiary i stany kanalow przypisanych do tego kanalu */
     val details: List<String> = emptyList(),
-    /** Scena: przewidywany koniec wedlug SystemClock.elapsedRealtime(), 0 = nie trwa */
+    /** Koniec sceny albo odliczania wedlug SystemClock.elapsedRealtime(), 0 = nie trwa */
     val endsAt: Long = 0,
+    /** Przekaznik, ktory umie wlaczyc sie na podany czas; timerTo = stan po odliczeniu */
+    val timer: Boolean = false, val timerTo: Boolean = false,
 ) {
     /** Grupa kanalow: ujemny numer, w details jej sklad ze stanami */
     val group: Boolean get() = id < 0
-    /** Scena: ile ms do konca, 0 = nie trwa */
+    /** Scena, timer: ile ms do konca, 0 = nie trwa */
     fun left(now: Long): Long = if (endsAt > now) endsAt - now else 0
     /** Grupa: wlaczona (otwarta) tylko czesc kanalow */
     val partly: Boolean get() = group && mode and 1 != 0
@@ -59,6 +61,15 @@ fun leftText(ms: Long): String {
     return if (s >= 3600) "%d:%02d:%02d".format(Locale.ROOT, s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(Locale.ROOT, s / 60, s % 60)
 }
 
+const val TIMER_MAX = 24 * 60
+/** Czas timera w minutach po nacisnieciu - albo +: do 1 h co 1 min, do 3 h co 5 min, dalej co 30 min */
+fun timerStep(v: Int, up: Boolean): Int {
+    val step = if (v < 60 || v == 60 && !up) 1 else if (v < 180 || v == 180 && !up) 5 else 30
+    return (if (up) (v / step + 1) * step else (v - 1) / step * step).coerceIn(1, TIMER_MAX)
+}
+/** "45 min", "1 h", "1 h 30 min" */
+fun minutesText(m: Int): String = listOfNotNull("${m / 60} h".takeIf { m >= 60 }, "${m % 60} min".takeIf { m % 60 > 0 }).joinToString(" ")
+
 /** Format opisany w wear_core.cpp; uszkodzone wiersze sa pomijane. now = SystemClock.elapsedRealtime() z chwili utworzenia tekstu. */
 fun parseSnapshot(text: String, now: Long = 0): Snapshot {
     val locations = ArrayList<Location>()
@@ -68,6 +79,11 @@ fun parseSnapshot(text: String, now: Long = 0): Snapshot {
     for (line in text.split('\n')) {
         val f = line.split('\u001f')
         if (f[0] == "L" && f.size == 3) f[1].toIntOrNull()?.let { locations += Location(it, f[2]) }
+        if (f[0] == "T" && f.size == 4) {
+            val left = f[2].toLongOrNull() ?: 0
+            val c = channels.lastOrNull()?.takeIf { it.id == f[1].toIntOrNull() } ?: continue
+            channels[channels.size - 1] = c.copy(timer = true, timerTo = f[3] == "1", endsAt = if (left > 0) now + left else 0)
+        }
         if (f[0] == "S" && f.size == 5) {
             val id = f[1].toIntOrNull() ?: continue
             val left = f[3].toLongOrNull() ?: 0
@@ -89,9 +105,10 @@ fun parseSnapshot(text: String, now: Long = 0): Snapshot {
 fun keepGroups(now: String, before: String): String = listOf("G\u001f", "S\u001f").fold(now) { t, tag ->
     if (t.startsWith(tag) || "\n$tag" in t) t else t + before.split('\n').filter { it.startsWith(tag) }.joinToString("") { it + "\n" }
 }
-/** Do zapisu: bez odliczania scen, bo po czasie byloby nieprawdziwe */
+/** Do zapisu: bez odliczania scen i timerow, bo po czasie byloby nieprawdziwe */
 fun withoutTimes(text: String): String = text.split('\n').joinToString("\n") { l ->
-    if (l.startsWith("S\u001f")) l.split('\u001f').let { f -> if (f.size == 5) (f.take(3) + "0" + f[4]).joinToString("\u001f") else l } else l
+    val at = if (l.startsWith("S\u001f")) 3 else if (l.startsWith("T\u001f")) 2 else return@joinToString l
+    l.split('\u001f').mapIndexed { i, v -> if (i == at) "0" else v }.joinToString("\u001f")
 }
 
 /** Najpierw pozycje ustawione przez uzytkownika, potem nowe (jeszcze nieustawione) w kolejnosci domyslnej */

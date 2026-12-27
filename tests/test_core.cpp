@@ -5,6 +5,7 @@
 #include <map>
 #include <sstream>
 #include <stdlib.h>
+#include <time.h>
 #include <string.h>
 #include <vector>
 #include <fcntl.h>
@@ -18,6 +19,8 @@ static std::string c2s, s2c;
 static void *srv;
 static bool reject = false;
 static int locPart = 0, chPart = 0, lastAction = 0, lastId = 0, lastType = 0, actions = 0, pings = 0;
+static uint32_t serverNow = 1700000000;             // zegar serwera inny niz zegarka
+static TCS_TimerArmRequest timerReq;
 static TAction_HVAC_Parameters hvac;
 static TAction_ShadingSystem_Parameters shade;
 static char softVer[64];
@@ -78,6 +81,8 @@ static void sendChannels(int part) {      // kilka paczek po 20, wiecej niz limi
     if (k == 3) { c.Func = 110; n = ""; c.value.value[0] = 40; }
     if (k == 4) { c.Func = 0; n = "bez funkcji"; }
     if (k == 5) { c.online = 0; }
+    if (k == 5 || k == 7 || k == 11 || k == 103) c.Flags = SUPLA_CHANNEL_FLAG_COUNTDOWN_TIMER_SUPPORTED;
+    if (k == 0) c.Flags = SUPLA_CHANNEL_FLAG_COUNTDOWN_TIMER_SUPPORTED;           // brama: mimo flagi bez timera
     if (k == 6) { c.Func = 60; n = "Czujnik wjazdu"; c.value.value[0] = 1; }
     if (k == 8) { c.Func = 130; n = "Zraszacz"; uint64_t l = 1234567; memcpy(c.value.sub_value, &l, 8); c.value.sub_value_type = SUBV_TYPE_IC_MEASUREMENTS; }
     if (k == 9) { c.Func = 310; n = "Licznik lampy"; }
@@ -128,13 +133,23 @@ static void sendValue(int id, int value, int closed = -1) {
   if (closed >= 0) { v.value.sub_value[0] = closed; v.value.sub_value_type = SUBV_TYPE_SENSOR; }
   srpc_sc_async_channel_value_update_b(srv, &v);
 }
+// Stan timera jak z supla-server: koniec wedlug zegara serwera, nazwa nadawcy skrocona do uzywanej czesci
+static void sendTimer(int id, uint32_t endsAt, bool to, bool withState = false, int cut = 0) {
+  auto *p = (TSC_SuplaChannelExtendedValuePack *)calloc(1, sizeof(TSC_SuplaChannelExtendedValuePack));
+  TTimerState_ExtendedValue t; memset(&t, 0, sizeof(t)); t.CountdownEndsAt = endsAt; t.TargetValue[0] = to; t.SenderID = 5; strcpy(t.SenderName, "Ala"); t.SenderNameSize = 4;
+  int from = withState ? sizeof(TChannelState_ExtendedValue) : 0, n = sizeof(t) - SUPLA_SENDER_NAME_MAXSIZE + 4 - cut;
+  TSC_SuplaChannelExtendedValue v; memset(&v, 0, sizeof(v)); v.Id = id; v.value.type = withState ? EV_TYPE_CHANNEL_AND_TIMER_STATE_V1 : EV_TYPE_TIMER_STATE_V1_SEC;
+  memcpy(v.value.value + from, &t, n > 0 ? n : 0); v.value.size = from + n;
+  p->pack_size = sizeof(v) - SUPLA_CHANNELEXTENDEDVALUE_SIZE + v.value.size; memcpy(p->pack, &v, p->pack_size); p->count = 1;
+  srpc_sc_async_channelextendedvalue_pack_update(srv, p); free(p);
+}
 static void sCall(void *s, unsigned _supla_int_t, unsigned _supla_int_t, void *, unsigned char) {
   TsrpcReceivedData rd; memset(&rd, 0, sizeof(rd));
   if (srpc_getdata(s, &rd, 0) != SUPLA_RESULT_TRUE) return;
   if (rd.call_id == SUPLA_CS_CALL_REGISTER_CLIENT_D) {
     snprintf(softVer, sizeof(softVer), "%s", rd.data.cs_register_client_d->SoftVer);
     TSC_SuplaRegisterClientResult_D r; memset(&r, 0, sizeof(r));
-    r.result_code = reject ? SUPLA_RESULTCODE_ACCESSID_NOT_ASSIGNED : SUPLA_RESULTCODE_TRUE; r.activity_timeout = 120; r.version = 29; r.version_min = 1;
+    r.result_code = reject ? SUPLA_RESULTCODE_ACCESSID_NOT_ASSIGNED : SUPLA_RESULTCODE_TRUE; r.activity_timeout = 120; r.version = 29; r.version_min = 1; r.serverUnixTimestamp = serverNow;
     srpc_sc_async_registerclient_result_d(s, &r);
     if (!reject) { locPart = chPart = 0; sendLocations(locPart++); }
   } else if (rd.call_id == SUPLA_CS_CALL_GET_NEXT) {      // jak prawdziwy serwer: kolejna porcja dopiero po potwierdzeniu
@@ -153,11 +168,17 @@ static void sCall(void *s, unsigned _supla_int_t, unsigned _supla_int_t, void *,
     lastAction = rd.data.cs_action->ActionId; lastId = rd.data.cs_action->SubjectId; lastType = rd.data.cs_action->SubjectType; actions++;
     if (lastAction == ACTION_HVAC_SET_PARAMETERS) memcpy(&hvac, rd.data.cs_action->Param, sizeof(hvac));
     if (lastAction == ACTION_SHUT_PARTIALLY) memcpy(&shade, rd.data.cs_action->Param, sizeof(shade));
+  } else if (rd.call_id == SUPLA_CS_CALL_TIMER_ARM) { timerReq = *rd.data.cs_timer_arm_request; lastAction = -1; lastId = timerReq.ChannelID; lastType = 0; actions++;
   } else if (rd.call_id == SUPLA_DCS_CALL_PING_SERVER) pings++;
   srpc_rd_free(&rd);
 }
 static bool gateClosed = true, lampOn = false;
+static void timerOn(int id, uint32_t endsAt) {
+  TSC_SuplaChannelValue_B v; memset(&v, 0, sizeof(v)); v.Id = id; v.online = 1; v.value.value[0] = 1; if (id == 111) lampMeter(v.value);
+  srpc_sc_async_channel_value_update_b(srv, &v); sendTimer(id, endsAt, false);
+}
 static void onAction() {                    // tryb serwera: urzadzenia naprawde zmieniaja stan
+  if (lastAction == -1) { timerOn(lastId, (uint32_t)time(nullptr) + 1000 + timerReq.DurationMS / 1000); return; }
   if (lastType == ACTION_SUBJECT_TYPE_SCENE) { sendSceneState(lastId, lastAction == ACTION_EXECUTE ? 90000 : 0); return; }
   if (lastType == ACTION_SUBJECT_TYPE_CHANNEL_GROUP) {
     if (lastId == 1) for (int id : {107, 118}) sendValue(id, lastAction == ACTION_TURN_ON);
@@ -173,6 +194,7 @@ static void onAction() {                    // tryb serwera: urzadzenia naprawde
 static int serve() {
   fcntl(0, F_SETFL, fcntl(0, F_GETFL) | O_NONBLOCK);
   fprintf(stderr, "polaczenie\n");
+  serverNow = (uint32_t)time(nullptr) + 1000;
   for (;;) {
     char b[4096];
     pollfd p = {0, POLLIN, 0};
@@ -182,7 +204,7 @@ static int serve() {
     if (n > 0) c2s.append(b, n);
     lastAction = 0;
     for (int i = 0; i < 10; i++) srpc_iterate_device(srv);
-    if (lastAction) { fprintf(stderr, "akcja %d %s %d\n", lastAction, lastType == ACTION_SUBJECT_TYPE_CHANNEL_GROUP ? "grupa" : lastType == ACTION_SUBJECT_TYPE_SCENE ? "scena" : "kanal", lastId); onAction(); for (int i = 0; i < 10; i++) srpc_iterate_device(srv); }
+    if (lastAction) { if (lastAction == -1) fprintf(stderr, "timer %d na %u min\n", lastId, timerReq.DurationMS / 60000); else fprintf(stderr, "akcja %d %s %d\n", lastAction, lastType == ACTION_SUBJECT_TYPE_CHANNEL_GROUP ? "grupa" : lastType == ACTION_SUBJECT_TYPE_SCENE ? "scena" : "kanal", lastId); onAction(); for (int i = 0; i < 10; i++) srpc_iterate_device(srv); }
     while (!s2c.empty()) { int w = (int)write(1, s2c.data(), s2c.size()); if (w <= 0) return 1; s2c.erase(0, w); }
   }
 }
@@ -204,6 +226,8 @@ static std::vector<std::vector<std::string>> parse(const std::string &s) {
 }
 static std::vector<std::string> row(WearCore &c, const char *id) { for (auto &v : parse(c.snapshot())) if ((v[0] == "C" || v[0] == "G" || v[0] == "S") && v[1] == id) return v; return std::vector<std::string>(24); }
 
+static std::vector<std::string> timer(WearCore &c, const char *id) { for (auto &v : parse(c.snapshot())) if (v[0] == "T" && v[1] == id) return v; return std::vector<std::string>(4); }
+
 int main(int argc, char **argv) {
   TsrpcParams sp; srpc_params_init(&sp); sp.data_read = sRead; sp.data_write = sWrite; sp.on_remote_call_received = sCall;
   srv = srpc_init(&sp); srpc_set_proto_version(srv, 29);
@@ -216,8 +240,8 @@ int main(int argc, char **argv) {
   say("zarejestrowany", c.proto.state() == SP_REGISTERED && !strcmp(softVer, "SuplaWear 1.0"));
   say("lista kompletna, 73 kanaly z kilku paczek", c.proto.listComplete() && c.proto.channelCount() == TOTAL);
   auto rows = parse(c.snapshot());
-  int nl = 0, nc = 0, ng = 0, ns = 0; bool cols = true; std::map<std::string, std::string> loc;
-  for (auto &v : rows) { if (v[0] == "L") { nl++; loc[v[1]] = v[2]; } else if (v[0] == "S") ns++; else { (v[0] == "G" ? ng : nc)++; cols &= v.size() == 24; } }
+  int nl = 0, nc = 0, ng = 0, ns = 0, nt = 0; bool cols = true; std::map<std::string, std::string> loc;
+  for (auto &v : rows) { if (v[0] == "L") { nl++; loc[v[1]] = v[2]; } else if (v[0] == "S") ns++; else if (v[0] == "T") nt++; else { (v[0] == "G" ? ng : nc)++; cols &= v.size() == 24; } }
   say("3 lokalizacje, nazwa bez znakow sterujacych", nl == 3 && loc["10"] == "Parter" && loc["11"] == "Piętro II" && loc["12"] == "Ogród");
   say("bez kanalu bez funkcji i 7 przypisanych, 24 pola w kazdym wierszu", nc == TOTAL - 8 && cols);
   bool gone = true; for (const char *id : {"102", "106", "109", "110", "112", "114", "117"}) gone &= row(c, id)[1].empty();
@@ -270,6 +294,18 @@ int main(int argc, char **argv) {
   sendSceneState(7, 0); pump(c, 35000); say("scena przerwana", row(c, "1000000007")[3] == "0");
   sendSceneState(7, 5000); pump(c, 4294966000u); c.step(3000); say("odliczanie przez przepelnienie zegara", row(c, "1000000007")[3] == "704");
   c.step(4000); say("po czasie scena sama przestaje trwac", row(c, "1000000007")[3] == "0" && c.command(1000000007, OP_A, 0).empty()); pump(c, 5000);
+
+  // Polaczenie bylo w chwili 1000, wtedy serwer mial 1700000000
+  say("timer tylko dla przekaznikow z flaga", nt == 3 && timer(c, "107")[2] == "0" && timer(c, "111")[1] == "111" && timer(c, "118")[1].empty() && timer(c, "100")[1].empty());
+  was = actions; say("timer: odmowa bez flagi, offline, dla grupy, sceny i zlego czasu", !c.command(118, WearCore::OP_TIMER, 5).empty() && !c.command(105, WearCore::OP_TIMER, 5).empty() && !c.command(-1, WearCore::OP_TIMER, 5).empty()
+    && !c.command(1000000007, WearCore::OP_TIMER, 5).empty() && !c.command(107, WearCore::OP_TIMER, 0).empty() && !c.command(107, WearCore::OP_TIMER, 1441).empty()); pump(c, 5000); say("nic nie wyslano (7)", actions == was);
+  say("timer 24 h", c.command(107, WearCore::OP_TIMER, 1440).empty()); pump(c, 5000); say("serwer dostal 24 h, wlacz", timerReq.ChannelID == 107 && timerReq.DurationMS == 86400000 && timerReq.On == 1);
+  timerOn(107, 1700000000 + 4 + 1800); pump(c, 5000); say("odlicza 30 min mimo innego zegara", timer(c, "107")[2] == "1800000" && timer(c, "107")[3] == "0");
+  c.step(65000); say("po minucie 29 min", timer(c, "107")[2] == "1740000");
+  sendValue(107, 0); pump(c, 65000); say("wylaczony wczesniej: juz nie odlicza", timer(c, "107")[2] == "0");
+  sendTimer(107, 1700000000 + 64 + 60, true, true); pump(c, 65000); say("odliczanie do wlaczenia, razem ze stanem urzadzenia", timer(c, "107")[2] == "60000" && timer(c, "107")[3] == "1");
+  sendTimer(107, 1, false, false, 24); pump(c, 65000); say("za krotkie dane pominiete", timer(c, "107")[3] == "1");
+  sendTimer(107, 0, false); pump(c, 65000); say("koniec odliczania", timer(c, "107")[2] == "0" && row(c, "107")[21] == "Wyłączone");
 
   uint32_t before = c.proto.changeCounter();
   TSC_SuplaChannelValue_B v; memset(&v, 0, sizeof(v)); v.Id = 100; v.online = 1; v.value.sub_value_type = SUBV_TYPE_SENSOR;

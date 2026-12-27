@@ -30,6 +30,10 @@ class Store(ctx: Context) {
     val guid get() = random("guid")
     val authKey get() = random("auth")
 
+    /** Ostatnio wybrany czas timera w minutach, osobno dla kazdego urzadzenia */
+    fun timer(id: Int): Int = p.getInt("timer_$id", 30).coerceIn(1, TIMER_MAX)
+    fun setTimer(id: Int, minutes: Int) = p.edit().putInt("timer_$id", minutes).apply()
+
     fun order(key: String): List<Int> = p.getString("order_$key", "")!!.split(',').mapNotNull { it.toIntOrNull() }
     fun setOrder(key: String, ids: List<Int>) = put("order_$key", ids.joinToString(","))
 

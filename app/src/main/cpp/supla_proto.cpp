@@ -1,6 +1,8 @@
 #include "supla_proto.h"
 #include <string.h>
 #include <stdio.h>
+#include <time.h>
+#include <stddef.h>
 #include "supla_common/srpc.h"
 
 // Wersja 29: od 21 serwer pokazuje termostaty, od 25 pompy i zrodla ciepla, od 26 zbiorniki, od 29 czujniki dymu i gazu.
@@ -103,6 +105,23 @@ bool SuplaProto::requestToken() {
 
 bool SuplaProto::executeAction(int32_t channelId, int actionId) { return sendAction(channelId, actionId, nullptr, 0); }
 
+bool SuplaProto::timerArm(int32_t channelId, bool on, uint32_t ms) {
+  if (!srpc_ || state_ != SP_REGISTERED) return false;
+  TCS_TimerArmRequest r;
+  memset(&r, 0, sizeof(r));
+  r.ChannelID = channelId;
+  r.On = on;
+  r.DurationMS = ms;
+  return srpc_cs_async_timer_arm(srpc_, &r) != SUPLA_RESULT_FALSE;
+}
+
+// Gdy przekaznik jest juz w stanie docelowym, odliczanie sie skonczylo albo ktos je uprzedzil
+uint32_t SuplaProto::timerLeft(const SuplaChannel &c) const {
+  if (!c.canTimer || !c.timerEnds || !c.online || (c.value[0] != 0) == c.timerTo) return 0;
+  int64_t left = ((int64_t)c.timerEnds - serverTime_) * 1000 - (uint32_t)(now_ - timeAt_);
+  return left <= 0 ? 0 : left > 2000000000 ? 2000000000u : (uint32_t)left;
+}
+
 bool SuplaProto::shutPartially(int32_t channelId, int percent) {
   if (percent < 0 || percent > 100) return false;
   TAction_ShadingSystem_Parameters p;
@@ -166,6 +185,19 @@ const SuplaMeter *SuplaProto::meter(int32_t id) const {
 
 void SuplaProto::takeExtended(int32_t id, const void *ev) {
   const TSuplaChannelExtendedValue *v = (const TSuplaChannelExtendedValue *)ev;
+  if (v->type == EV_TYPE_TIMER_STATE_V1 || v->type == EV_TYPE_TIMER_STATE_V1_SEC || v->type == EV_TYPE_CHANNEL_AND_TIMER_STATE_V1) {
+    unsigned from = v->type == EV_TYPE_CHANNEL_AND_TIMER_STATE_V1 ? sizeof(TChannelState_ExtendedValue) : 0;
+    unsigned need = offsetof(TTimerState_ExtendedValue, SenderID);           // nazwa nadawcy na koncu ma zmienna dlugosc
+    SuplaChannel *c = const_cast<SuplaChannel *>(find(id));
+    if (!c || v->size < from + need) return;
+    TTimerState_ExtendedValue t;
+    memset(&t, 0, sizeof(t));
+    memcpy(&t, v->value + from, need);
+    c->timerEnds = t.CountdownEndsAt;
+    c->timerTo = t.TargetValue[0] != 0;
+    changes_++;
+    return;
+  }
   SuplaMeter m;
   memset(&m, 0, sizeof(m));
   m.id = id;
@@ -206,6 +238,8 @@ template <typename Pack> void SuplaProto::takePack(Pack &p) {
     if (!c) continue;
     c->func = it.Func;
     c->location = it.LocationID;
+    // Serwer przyjmuje timer tylko dla tych funkcji (i termostatow, ktore maja wlasny sposob)
+    c->canTimer = (it.Flags & SUPLA_CHANNEL_FLAG_COUNTDOWN_TIMER_SUPPORTED) && (it.Func == SUPLA_CHANNELFNC_POWERSWITCH || it.Func == SUPLA_CHANNELFNC_LIGHTSWITCH);
     unsigned n = it.CaptionSize;
     if (n > sizeof(c->caption)) n = sizeof(c->caption);
     if (n > SUPLA_CHANNEL_CAPTION_MAXSIZE) n = SUPLA_CHANNEL_CAPTION_MAXSIZE;
@@ -268,6 +302,8 @@ void SuplaProto::onCall() {
         resultCode_ = r->result_code;
         if (r->result_code == SUPLA_RESULTCODE_TRUE) {
           state_ = SP_REGISTERED;
+          serverTime_ = r->serverUnixTimestamp ? (int64_t)r->serverUnixTimestamp : (int64_t)time(nullptr);
+          timeAt_ = now_;
           if (r->activity_timeout > 0) activityTimeout_ = r->activity_timeout;
         } else {
           state_ = SP_REJECTED;

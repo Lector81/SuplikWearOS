@@ -8,6 +8,7 @@
 
 class WearCore {
  public:
+  enum { OP_TIMER = 9 };                     // wlacz na param minut (najwyzej 24 h)
   bool begin(const char *email, const uint8_t guid[16], const uint8_t authKey[16], const char *name, const char *softVer, const char *server);
   void end();
   void feed(const uint8_t *data, int n) { in_.insert(in_.end(), data, data + n); }

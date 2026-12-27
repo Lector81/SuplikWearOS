@@ -48,6 +48,7 @@ static std::string clean(const char *s) {           // separatory nie moga wysta
 
 // Linie rozdzielone '\n', pola '\x1f':
 //   L id nazwa
+//   T id ileJeszczeMs stanPoOdliczeniu           (kanal, ktory umie odliczac; po jego wierszu C)
 //   S id lokalizacja ileJeszczeMs nazwa          (scena)
 //   C id lokalizacja funkcja rodzaj ikona kolor online wlaczony bramaStan poziom maSuwak maTemp temp10 maZadana zadana10 zadanaDo10 zakres tryb nazwa rodzajNazwa stan zuzycie szczegoly
 // zuzycie = odczyt licznika przypisanego do przekaznika, szczegoly = pomiary i stany przypisanych kanalow, wiersze rozdzielone '\x1e'
@@ -254,6 +255,7 @@ std::string WearCore::snapshot() const {
              (int)lroundf(t * 10), sp.ok, sp.lo, sp.hi, sp.dual, chanHvacMode(c));
     r += b;
     r += clean(c.caption[0] ? c.caption : chanFuncName(c.func)) + "\x1f" + chanFuncName(c.func) + "\x1f" + (isCounter(c.func) && c.online ? counterText(c.value, c.func, proto.meter(c.id)) : state) + "\x1f" + usage(c) + "\x1f" + details(c) + "\n";
+    if (c.canTimer) r += "T\x1f" + std::to_string(c.id) + "\x1f" + std::to_string(proto.timerLeft(c)) + "\x1f" + (c.timerTo ? "1" : "0") + "\n";
   }
   return r;
 }
@@ -293,6 +295,12 @@ std::string WearCore::groupCommand(const SuplaGroup &g, ChanOp op, int param) {
 
 std::string WearCore::command(int32_t id, int opNo, int param) {
   if (proto.state() != SP_REGISTERED) return "Brak połączenia z SUPLA";
+  if (opNo == OP_TIMER) {
+    const SuplaChannel *c = proto.find(id);
+    if (!c || !c->canTimer || param < 1 || param > 1440) return "Niedozwolone polecenie";
+    if (!c->online) return "urządzenie offline";
+    return proto.timerArm(id, true, (uint32_t)param * 60000u) ? "" : "Nie udało się wysłać polecenia";
+  }
   if (opNo < OP_HOLD || opNo > OP_PROGRAM || opNo == OP_BOTH) return "Niedozwolone polecenie";
   ChanOp op = (ChanOp)opNo;
   if (id < 0) {

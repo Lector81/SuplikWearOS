@@ -82,6 +82,20 @@ class ModelTest {
         assertEquals(t, keepGroups(t, t))
         assertEquals(listOf("0:01", "1:00", "1:30", "1:00:00", "2:05:09"), listOf(1L, 59_001L, 90_000L, 3_600_000L, 7_509_000L).map { leftText(it) })
     }
+    @Test fun timers() {
+        val t = ("L|1|Dom\n" + row(10, 1, 3, "Lampa") + "\nT|10|1800000|0\n" + row(11, 1, 3, "Pompa") + "\nT|99|5|0\n" + row(12, 1, 3, "Grzałka") + "\nT|12|0|1\n").replace('|', '\u001f')
+        val x = parseSnapshot(t, 1000).channels
+        assertEquals(listOf(true, false, true), x.map { it.timer })
+        assertEquals(listOf(1_800_000L, 0L, 0L), x.map { it.left(1000) })
+        assertEquals(listOf(false, false, true), x.map { it.timerTo })
+        val saved = parseSnapshot(withoutTimes(t), 1000).channels
+        assertEquals(listOf(0L, 0L, 0L), saved.map { it.endsAt })
+        assertEquals(listOf(true, false, true), saved.map { it.timer })
+        assertEquals(listOf(31, 60, 65, 180, 210, 1440, 1440), listOf(30, 59, 60, 175, 180, 1410, 1440).map { timerStep(it, true) })
+        assertEquals(listOf(1, 1, 59, 60, 175, 180, 1410), listOf(1, 2, 60, 65, 180, 210, 1440).map { timerStep(it, false) })
+        assertEquals(listOf(50, 60, 205 / 30 * 30), listOf(49, 59, 205).mapIndexed { i, v -> timerStep(v, i < 2) })
+        assertEquals(listOf("45 min", "1 h", "1 h 30 min", "24 h"), listOf(45, 60, 90, 1440).map { minutesText(it) })
+    }
     @Test fun updates() {
         assertEquals(listOf(true, false, true, false, false), listOf(newer("0.10.0", "0.9.1"), newer("0.4.0", "0.4.0"), newer("1.0", "0.9.9"), newer("0.4", "0.4.0"), newer("", "0.4.0")))
         assertEquals("0.3.2", versionFromTag("https://github.com/Lector81/SuplaWear/releases/tag/v0.3.2"))

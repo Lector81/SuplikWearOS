@@ -81,7 +81,8 @@ fun App(supla: Supla, demo: String?, open: MutableStateFlow<Int?>) {
         val nav = rememberSwipeDismissableNavController()
         SwipeDismissableNavHost(nav, startDestination = "list") {
             composable("list") { ListScreen(supla, nav) }
-            composable("channel/{id}") { e -> ChannelScreen(supla, e.arguments?.getString("id")?.toIntOrNull() ?: 0) }
+            composable("channel/{id}") { e -> ChannelScreen(supla, e.arguments?.getString("id")?.toIntOrNull() ?: 0) { nav.navigate("timer/$it") } }
+            composable("timer/{id}") { e -> TimerScreen(supla, e.arguments?.getString("id")?.toIntOrNull() ?: 0) }
             composable("groups") { GroupsScreen(supla, nav) }
             composable("scenes") { ScenesScreen(supla, nav) }
             composable("settings") { SettingsScreen(supla, nav) }
@@ -176,12 +177,16 @@ private fun ListScreen(supla: Supla, nav: NavHostController) {
 }
 
 @Composable
-private fun ChannelRow(c: Channel, live: Boolean, onClick: () -> Unit) = Chip(
-    onClick = onClick, modifier = Modifier.fillMaxWidth(), colors = ChipDefaults.secondaryChipColors(backgroundColor = Card),
-    icon = { Icon(painterResource(Icons.getOrElse(c.icon) { R.drawable.ic_ch_18 }), null, Modifier.size(28.dp), tint = if (live) c.tint() else Grey) },
-    label = { Text(c.name, maxLines = if (c.summary.isEmpty()) 2 else 1, overflow = TextOverflow.Ellipsis) },
-    secondaryLabel = c.summary.takeIf { it.isNotEmpty() }?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (live) c.tint() else Grey) } },
-)
+private fun ChannelRow(channel: Channel, live: Boolean, onClick: () -> Unit) {
+    val left = if (channel.timer) channel.left(rememberNow(remember(channel) { listOf(channel) })) else 0
+    val c = if (left > 0) channel.copy(usage = "", state = (if (channel.on) "Wł." else "Wył.") + " jeszcze " + leftText(left)) else channel
+    Chip(
+        onClick = onClick, modifier = Modifier.fillMaxWidth(), colors = ChipDefaults.secondaryChipColors(backgroundColor = Card),
+        icon = { Icon(painterResource(Icons.getOrElse(c.icon) { R.drawable.ic_ch_18 }), null, Modifier.size(28.dp), tint = if (live) c.tint() else Grey) },
+        label = { Text(c.name, maxLines = if (c.summary.isEmpty()) 2 else 1, overflow = TextOverflow.Ellipsis) },
+        secondaryLabel = c.summary.takeIf { it.isNotEmpty() }?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (live) c.tint() else Grey) } },
+    )
+}
 
 // ---------------- Grupy ----------------
 @Composable
@@ -255,7 +260,7 @@ private fun SceneScreen(supla: Supla, c: Channel, link: Link) {
 
 // ---------------- Strona kanalu albo grupy ----------------
 @Composable
-private fun ChannelScreen(supla: Supla, id: Int) {
+private fun ChannelScreen(supla: Supla, id: Int, timer: (Int) -> Unit) {
     val data by supla.data.collectAsStateWithLifecycle()
     val status by supla.status.collectAsStateWithLifecycle()
     val c = data.find(id)
@@ -297,6 +302,7 @@ private fun ChannelScreen(supla: Supla, id: Int) {
                 item { Choice(can, listOf(Triple("Wyłącz", c.mode == 0) { send(Op.B) }, Triple("Ręcznie", c.mode == 1) { send(Op.MANUAL) }, Triple("Program", c.mode == 2) { send(Op.PROGRAM) })) }
             }
         }
+        if (c.timer) item { TimerButton(c) { timer(c.id) } }
         if (c.slider) item { Level(c, can) { send(Op.SET, it) } }
         // Kanaly przypisane do tego: licznik przekaznika, dodatkowy termometr i pompa termostatu
         if (c.online && c.usage.isNotEmpty()) item { Text(c.usage, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = StateColors[5]) }
@@ -305,6 +311,96 @@ private fun ChannelScreen(supla: Supla, id: Int) {
             Text(c.details.joinToString("\n"), Modifier.fillMaxWidth().padding(horizontal = 14.dp), textAlign = TextAlign.Center, fontSize = 13.sp, color = Grey)
         }
     }
+}
+
+// ---------------- Timer przekaznika ----------------
+/** Na stronie kanalu, pod Wlacz / Wylacz: wejscie do timera, a w trakcie takze odliczanie */
+@Composable
+private fun TimerButton(c: Channel, onClick: () -> Unit) {
+    val left = c.left(rememberNow(remember(c) { listOf(c) }))
+    Box(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(16.dp)).background(Card).clickable(role = Role.Button, onClick = onClick), Alignment.Center) {
+        Text(if (left > 0) "Timer: " + leftText(left) else "Timer", fontWeight = FontWeight.SemiBold, color = if (left > 0) StateColors[4] else Color.White)
+    }
+}
+
+/** Odlicza samo urzadzenie, wiec po wyslaniu mozna zamknac aplikacje */
+@Composable
+private fun TimerScreen(supla: Supla, id: Int) {
+    val data by supla.data.collectAsStateWithLifecycle()
+    val status by supla.status.collectAsStateWithLifecycle()
+    val c = data.find(id)
+    val left = c?.left(rememberNow(remember(c) { listOfNotNull(c) })) ?: 0
+    val can = c != null && c.online && status.link == Link.OK
+    var minutes by remember { mutableIntStateOf(supla.settings.timer(id)) }
+    fun pick(v: Int) { minutes = v; supla.settings.setTimer(id, v) }
+    Page(rememberScalingLazyListState(initialCenterItemIndex = 0), top = true) {
+        if (c == null || !c.timer) { item { Note("To urządzenie nie ma już timera.") }; return@Page }
+        item {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(c.name, Modifier.padding(horizontal = 16.dp), textAlign = TextAlign.Center, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (status.link != Link.OK) Text(if (status.link == Link.CONNECTING) "Łączenie..." else "Brak połączenia", color = Orange, fontSize = 13.sp)
+                else if (!c.online) Text("Offline", color = Grey, fontSize = 13.sp)
+                if (left > 0) {
+                    Text(if (c.timerTo) "Włączy się za" else "Wyłączy się za", color = Grey, fontSize = 13.sp)
+                    Text(leftText(left), color = StateColors[4], fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+        if (left > 0) {
+            // Zwykle polecenie konczy odliczanie; napis mowi, w jakim stanie zostanie urzadzenie
+            val (now, keep) = if (c.timerTo) Op.A to Op.B else Op.B to Op.A
+            item { Choice(can, listOf(Triple(if (c.timerTo) "Przerwij i włącz" else "Przerwij i wyłącz", false) { supla.send(id, now) })) }
+            item { Choice(can, listOf(Triple(if (c.timerTo) "Zostaw wyłączone" else "Zostaw włączone", false) { supla.send(id, keep) })) }
+        } else {
+            item {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    for (v in listOf(5, 15, 30, 60)) Box(
+                        Modifier.weight(1f).height(38.dp).clip(RoundedCornerShape(14.dp)).background(if (v == minutes) Green else Card).clickable(role = Role.Button) { pick(v) }.semantics { contentDescription = minutesText(v) },
+                        contentAlignment = Alignment.Center,
+                    ) { Text(if (v == 60) "1 h" else "$v", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = if (v == minutes) Color.Black else Color.White) }
+                }
+            }
+            item {
+                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                    RepeatButton("−", "Krócej") { pick(timerStep(minutes, false)) }
+                    Text(minutesText(minutes), Modifier.weight(1f), textAlign = TextAlign.Center, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    RepeatButton("+", "Dłużej") { pick(timerStep(minutes, true)) }
+                }
+            }
+            item {
+                val view = LocalView.current
+                Box(
+                    Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(24.dp)).background(if (can) Color(0xFF17532A) else Card)
+                        .clickable(enabled = can, role = Role.Button) { view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); supla.settings.setTimer(id, minutes); supla.send(id, Op.TIMER, minutes) },
+                    contentAlignment = Alignment.Center,
+                ) { Text("Włącz na " + minutesText(minutes), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, color = if (can) Color.White else Grey) }
+            }
+            item { Note("Potem urządzenie wyłączy się samo.") }
+        }
+    }
+}
+
+/** Dotkniecie = jeden krok, przytrzymanie = kolejne */
+@Composable
+private fun RepeatButton(t: String, d: String, action: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val view = LocalView.current
+    val act by rememberUpdatedState(action)
+    fun fire() { view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); act() }
+    Box(
+        Modifier.size(44.dp).clip(CircleShape).background(Card)
+            .semantics { role = Role.Button; contentDescription = d; onClick(d) { fire(); true } }
+            .pointerInput(Unit) {
+                detectTapGestures(onPress = {
+                    var repeated = false
+                    val job = scope.launch { delay(450); repeated = true; while (true) { fire(); delay(110) } }
+                    val released = tryAwaitRelease()
+                    job.cancel()
+                    if (released && !repeated) fire()
+                })
+            },
+        contentAlignment = Alignment.Center,
+    ) { Text(t, fontSize = 22.sp) }
 }
 
 /** Bramy, furtki i drzwi: trzeba przytrzymac, zeby przypadkowe dotkniecie niczego nie otworzylo */

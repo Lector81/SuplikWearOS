@@ -29,6 +29,9 @@ struct SuplaChannel {
   int subType;      // SUBV_TYPE_*
   int32_t thermoId; // termostat: ID kanalu z pomiarem temperatury (0 = nieznany)
   char caption[96];
+  bool canTimer;       // urzadzenie samo odlicza czas
+  bool timerTo;        // stan po odliczeniu
+  uint32_t timerEnds;  // koniec odliczania: czas unix wedlug serwera, 0 = nie odlicza
 };
 
 // Grupa kanalow. W calej aplikacji ma ujemny numer (-id), zeby nie pomylic jej z kanalem.
@@ -69,7 +72,7 @@ class SuplaProto {
   bool iterate();
   void pingIfNeeded(uint32_t nowMs);
 
-  void setNow(uint32_t nowMs) { now_ = nowMs; }              // przed iterate(): do odliczania scen
+  void setNow(uint32_t nowMs) { now_ = nowMs; }              // przed iterate(): do odliczania scen i timerow
 
   // W poleceniach numer ujemny oznacza grupe, od SCENE_ID scene
   bool executeAction(int32_t channelId, int actionId);
@@ -81,6 +84,9 @@ class SuplaProto {
   bool setBrightness(int32_t channelId, int percent, bool rgb, bool cct);   // sciemniacz / jasnosc koloru
   bool setTemperature(int32_t channelId, bool heat, int heat100, bool cool, int cool100);   // termostat, setne czesci stopnia
   bool shutPartially(int32_t channelId, int percent);   // roleta: 0 = otwarta, 100 = zamknieta
+
+  bool timerArm(int32_t channelId, bool on, uint32_t ms);      // wlacz (wylacz) na podany czas
+  uint32_t timerLeft(const SuplaChannel &c) const;             // ile ms do konca, 0 = nie odlicza
 
   SuplaProtoState state() const { return state_; }
   int resultCode() const { return resultCode_; }
@@ -132,6 +138,8 @@ class SuplaProto {
   std::vector<SuplaScene> scn_;
   bool scnDone_ = false;
   uint32_t now_ = 0;
+  int64_t serverTime_ = 0;           // czas unix serwera w chwili timeAt_; zegar zegarka moze sie spieszyc albo spozniac
+  uint32_t timeAt_ = 0;
   bool complete_ = false, relDone_ = false;
   bool relNew_ = true;   // nastepna paczka powiazan zaczyna pelna liste od nowa
   char token_[257] = "";
