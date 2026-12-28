@@ -415,11 +415,14 @@ private fun HoldButton(label: String, enabled: Boolean, action: () -> Unit) {
         Box(
             Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(28.dp)).background(if (enabled) Color(0xFF17532A) else Card)
                 .drawBehind { drawRect(Green, size = Size(size.width * progress.value, size.height)) }
-                .semantics { role = Role.Button; contentDescription = label; if (enabled) onClick(label) { fire(); true } }
+                .semantics { role = Role.Button; contentDescription = label; if (enabled) onClick(label) { android.util.Log.i("PROBA", "klik z ulatwien dostepu"); fire(); true } }
                 .pointerInput(enabled) {
                     if (enabled) detectTapGestures(onPress = {
-                        val job = scope.launch { progress.animateTo(1f, tween(800, easing = LinearEasing)); fire() }
-                        tryAwaitRelease()
+                        val t0 = SystemClock.uptimeMillis()
+                        android.util.Log.i("PROBA", "dotkniecie, skala " + scope.coroutineContext[androidx.compose.ui.MotionDurationScale]?.scaleFactor)
+                        val job = scope.launch { progress.animateTo(1f, tween(800, easing = LinearEasing)); android.util.Log.i("PROBA", "POLECENIE po " + (SystemClock.uptimeMillis() - t0) + " ms"); fire() }
+                        val ok = tryAwaitRelease()
+                        android.util.Log.i("PROBA", "puszczenie " + ok + " po " + (SystemClock.uptimeMillis() - t0) + " ms")
                         job.cancel()
                         scope.launch { progress.snapTo(0f) }
                     })
