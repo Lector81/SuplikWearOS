@@ -2,6 +2,11 @@
 
 Nowy numer `versionName` w `app/build.gradle.kts` razem z opisem tutaj tworzy nowe wydanie.
 
+## 0.8.1
+
+- **Pewniejsze przytrzymanie** przy bramach, furtkach, drzwiach i scenach: zawsze trwa 0,8 s. Wcześniej ustawienie szybkości animacji w zegarku mogło je skrócić.
+- Kliknięcie wykonane przez funkcje ułatwień dostępu już nie wystarcza, one też muszą przytrzymać przycisk.
+
 ## 0.8.0
 
 - **Timer:** włącz światło, pompę albo grzałkę na wybrany czas, potem urządzenie wyłączy się samo. Przycisk **Timer** jest na stronie urządzenia, pod **Włącz / Wyłącz**.

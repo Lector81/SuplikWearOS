@@ -80,12 +80,12 @@ adb exec-out screencap -p > ekrany/23_grupa_polaczona.png
 adb shell input tap 100 232; sleep 3; adb exec-out screencap -p > ekrany/24_grupa_po_poleceniu.png
 # Przytrzymanie: dotkniecie, krotkie przytrzymanie i przewijanie nie moga niczego uruchomic, takze przy wylaczonych animacjach
 : > ekrany/dotkniecie.txt
-for skala in 0 1; do
+for skala in 0 0.5 1; do
   adb shell settings put global animator_duration_scale $skala
   adb shell am force-stop pl.lector.suplawear
   adb shell am start -W -n pl.lector.suplawear/.MainActivity --es email ja@example.com --es server 10.0.2.2 --es channel 1000000007; sleep 10
   P=$(grep -c "^akcja" ekrany/serwer.txt)
-  for ruch in "tap 190 220" "swipe 190 220 190 220 400" "swipe 190 220 190 100 1500"; do
+  for ruch in "tap 190 220" "swipe 190 220 190 220 600" "swipe 190 220 190 100 1500"; do
     adb shell input $ruch; sleep 2
     echo "animacje $skala, $ruch: polecen $(($(grep -c "^akcja" ekrany/serwer.txt)-P))" | tee -a ekrany/dotkniecie.txt
   done
@@ -134,4 +134,4 @@ adb logcat -d | grep -E "AndroidRuntime|suplawear|FATAL" | tail -100 > ekrany/dz
 # Instalator dla Windows na emulatorze zegarka: ma rozpoznac zegarek i wgrac aplikacje
 echo | pwsh -NoProfile -File instalator/instaluj.ps1 -Adb "$(command -v adb)" -Apk SuplaWear.apk -Port 5037 | tee ekrany/instalator.txt
 tests/aktualizacja.sh
-grep -q "Aktualizacja dziala" ekrany/aktualizacja.txt && grep -q "Gotowe!" ekrany/instalator.txt && ! grep -q "FATAL EXCEPTION" ekrany/dziennik.txt && grep -q "odswiezanie dziala" ekrany/odswiezanie.txt && [ "$(grep -c "polecen 0$" ekrany/dotkniecie.txt)" = 6 ] && grep -q "^akcja 60 kanal" ekrany/serwer.txt && grep -q "^akcja 60 grupa 1$" ekrany/serwer.txt && grep -q "^akcja 3000 scena 7$" ekrany/serwer.txt && grep -q "^timer 111 na 5 min$" ekrany/serwer.txt && grep -q "^akcja 70 kanal 111$" ekrany/serwer.txt && grep -q "^akcja 3001 scena 7$" ekrany/serwer.txt && grep -q "topResumedActivity=.*suplawear" ekrany/kafelek.txt
+grep -q "Aktualizacja dziala" ekrany/aktualizacja.txt && grep -q "Gotowe!" ekrany/instalator.txt && ! grep -q "FATAL EXCEPTION" ekrany/dziennik.txt && grep -q "odswiezanie dziala" ekrany/odswiezanie.txt && [ "$(grep -c "polecen 0$" ekrany/dotkniecie.txt)" = 9 ] && grep -q "^akcja 60 kanal" ekrany/serwer.txt && grep -q "^akcja 60 grupa 1$" ekrany/serwer.txt && grep -q "^akcja 3000 scena 7$" ekrany/serwer.txt && grep -q "^timer 111 na 5 min$" ekrany/serwer.txt && grep -q "^akcja 70 kanal 111$" ekrany/serwer.txt && grep -q "^akcja 3001 scena 7$" ekrany/serwer.txt && grep -q "topResumedActivity=.*suplawear" ekrany/kafelek.txt

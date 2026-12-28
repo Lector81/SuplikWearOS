@@ -13,9 +13,6 @@ import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -36,6 +33,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -408,20 +406,19 @@ private fun RepeatButton(t: String, d: String, action: () -> Unit) {
 private fun HoldButton(label: String, enabled: Boolean, action: () -> Unit) {
     val scope = rememberCoroutineScope()
     val view = LocalView.current
-    val progress = remember { Animatable(0f) }
+    var progress by remember { mutableFloatStateOf(0f) }
     val act by rememberUpdatedState(action)
     fun fire() { view.performHapticFeedback(HapticFeedbackConstants.CONFIRM); act() }
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(28.dp)).background(if (enabled) Color(0xFF17532A) else Card)
-                .drawBehind { drawRect(Green, size = Size(size.width * progress.value, size.height)) }
-                .semantics { role = Role.Button; contentDescription = label; if (enabled) onClick(label) { fire(); true } }
+                .drawBehind { drawRect(Green, size = Size(size.width * progress, size.height)) }
+                .semantics { role = Role.Button; contentDescription = label; if (enabled) onLongClick(label) { fire(); true } }     // takze ulatwienia dostepu musza przytrzymac
                 .pointerInput(enabled) {
                     if (enabled) detectTapGestures(onPress = {
-                        val job = scope.launch { progress.animateTo(1f, tween(800, easing = LinearEasing)); fire() }
-                        tryAwaitRelease()
-                        job.cancel()
-                        scope.launch { progress.snapTo(0f) }
+                        // Czas liczy zegar, a nie animacja: przy wylaczonych animacjach zegarka animacja konczy sie od razu
+                        val job = scope.launch { repeat(20) { delay(40); progress = (it + 1) / 20f }; fire() }
+                        try { tryAwaitRelease() } finally { job.cancel(); progress = 0f }
                     })
                 },
             contentAlignment = Alignment.Center,
