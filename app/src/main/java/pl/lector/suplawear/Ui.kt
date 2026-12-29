@@ -423,7 +423,7 @@ private fun HoldButton(label: String, enabled: Boolean, action: () -> Unit) {
                     })
                 },
             contentAlignment = Alignment.Center,
-        ) { Text(label, fontWeight = FontWeight.SemiBold, color = if (enabled) Color.White else Grey) }
+        ) { Text(label, Modifier.padding(horizontal = 16.dp), textAlign = TextAlign.Center, fontWeight = FontWeight.SemiBold, color = if (enabled) Color.White else Grey) }
         if (enabled) Text("przytrzymaj", color = Grey, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
     }
 }
