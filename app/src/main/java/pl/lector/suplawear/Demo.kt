@@ -17,6 +17,7 @@ fun demoData(now: Long = 0): Snapshot {
             c(6, 2, Kind.SHUTTER, 12, 3, "Roleta taras", "Roleta", "Zamknięte 40%", level = 40),
             c(7, 2, Kind.HVAC, 15, 3, "Ogrzewanie", "Termostat", "Grzeje", on = true, temp = 208, set = 215, mode = 1, details = listOf("Podłoga: 27,5 °C", "Pompa pracuje")),
             c(8, 3, Kind.VALVE, 14, 3, "Podlewanie", "Zawór", "Zamknięty"),
+            c(13, 3, Kind.GATE, 1, 3, "Brama tylna", "Brama wjazdowa", "Częściowo otwarta", gate = Gate.PARTIAL),
             c(9, 3, Kind.READONLY, 16, 5, "Na zewnątrz", "Termometr", "-2,5 °C", temp = -25),
             c(10, 3, Kind.SWITCH, 10, 0, "Pompa", "Pompa", "Offline", online = false),
             c(11, 2, Kind.SWITCH, 10, 4, "Pralka", "Gniazdko", "Włączone", on = true, usage = "125,4 kWh", details = listOf("Moc 850 W", "231 V, 3,68 A")),

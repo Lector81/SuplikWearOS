@@ -8,7 +8,9 @@ object Kind { const val READONLY = 0; const val GATE = 1; const val LOCK = 2; co
 object Op { const val HOLD = 0; const val A = 1; const val B = 2; const val STOP = 4; const val SET = 5; const val TEMP = 6; const val MANUAL = 7; const val PROGRAM = 8; const val TIMER = 9 }
 /** Sceny maja numery od SCENE_ID, grupy ujemne, kanaly wlasne */
 const val SCENE_ID = 1_000_000_000
-object Gate { const val CLOSED = 1; const val OPEN = 2; const val MIXED = 3 }       // MIXED tylko w grupie
+object Gate { const val CLOSED = 1; const val OPEN = 2; const val MIXED = 3
+    /** Ten sam numer 3 dla pojedynczej bramy znaczy: czesciowo otwarta (czujnik czesciowego otwarcia), zwykle w ruchu */
+    const val PARTIAL = 3 }
 
 data class Location(val id: Int, val name: String)
 

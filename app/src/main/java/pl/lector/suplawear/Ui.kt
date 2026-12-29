@@ -285,7 +285,8 @@ private fun ChannelScreen(supla: Supla, id: Int, timer: (Int) -> Unit) {
             Kind.GATE -> when (c.gate) {
                 Gate.CLOSED -> item { HoldButton("Otwórz", can) { send(Op.A) } }
                 Gate.OPEN -> item { HoldButton("Zamknij", can) { send(Op.B) } }
-                Gate.MIXED -> { item { HoldButton("Zamknij otwarte", can) { send(Op.B) } }; item { HoldButton("Otwórz zamknięte", can) { send(Op.A) } } }
+                Gate.MIXED -> if (!c.group) item { HoldButton("Otwórz / stop / zamknij", can) { send(Op.HOLD) } }      // Gate.PARTIAL: brama w ruchu, impuls zatrzymuje ja albo rusza dalej
+                else { item { HoldButton("Zamknij otwarte", can) { send(Op.B) } }; item { HoldButton("Otwórz zamknięte", can) { send(Op.A) } } }
                 else -> {
                     item { HoldButton("Otwórz / zamknij", can) { send(Op.HOLD) } }
                     if (c.group && can) item { Note("Polecenie dostanie każda brama z grupy, bez względu na jej stan.") }

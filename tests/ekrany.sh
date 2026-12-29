@@ -20,6 +20,7 @@ shot 02_lista list
 shot 03_lista_nizej list "input swipe 190 300 190 80 400"
 shot 04_brama channel/1
 shot 05_brama_przytrzymana channel/1 "input swipe 190 270 190 270 1300"
+shot 05b_brama_czesciowo channel/13
 shot 06_swiatlo channel/4
 shot 07_roleta channel/6
 shot 08_termostat channel/7

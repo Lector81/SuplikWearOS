@@ -2,6 +2,10 @@
 
 Nowy numer `versionName` w `app/build.gradle.kts` razem z opisem tutaj tworzy nowe wydanie.
 
+## 0.8.2
+
+- **Zatrzymywanie jadącej bramy:** gdy brama z czujnikiem częściowego otwarcia jest w ruchu albo uchylona, na zegarku jest teraz jeden przycisk **Otwórz / stop / zamknij**, działający krok po kroku. Wcześniej pokazywały się przyciski dla grupy bram, które niczego nie wysyłały.
+
 ## 0.8.1
 
 - **Pewniejsze przytrzymanie** przy bramach, furtkach, drzwiach i scenach: zawsze trwa 0,8 s. Wcześniej ustawienie szybkości animacji w zegarku mogło je skrócić.

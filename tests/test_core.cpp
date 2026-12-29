@@ -128,9 +128,9 @@ static void sendSceneState(int id, unsigned left) {
   p->count = 1; p->items[0].SceneId = id; p->items[0].MillisecondsFromStart = 500; p->items[0].MillisecondsLeft = left; p->items[0].EOL = 1;
   srpc_sc_async_scene_state_pack_update(srv, p); free(p);
 }
-static void sendValue(int id, int value, int closed = -1) {
+static void sendValue(int id, int value, int closed = -1, int partly = 0) {
   TSC_SuplaChannelValue_B v; memset(&v, 0, sizeof(v)); v.Id = id; v.online = 1; v.value.value[0] = value;
-  if (closed >= 0) { v.value.sub_value[0] = closed; v.value.sub_value_type = SUBV_TYPE_SENSOR; }
+  if (closed >= 0) { v.value.sub_value[0] = closed; v.value.sub_value[1] = partly; v.value.sub_value_type = SUBV_TYPE_SENSOR; }
   srpc_sc_async_channel_value_update_b(srv, &v);
 }
 // Stan timera jak z supla-server: koniec wedlug zegara serwera, nazwa nadawcy skrocona do uzywanej czesci
@@ -256,6 +256,11 @@ int main(int argc, char **argv) {
   say("kanal offline", row(c, "105")[7] == "0" && row(c, "105")[21] == "Offline");
   say("termometr", row(c, "115")[21] == "20,8 °C" && row(c, "115")[4] == "0");
 
+  // Brama w ruchu: czujnik czesciowego otwarcia. Dziala tylko krok po kroku, i to musi dzialac, bo zatrzymuje brame.
+  sendValue(100, 0, 0, 1); pump(c); b = row(c, "100"); say("brama czesciowo otwarta", b[9] == "3" && b[21] == "Częściowo otwarta");
+  lastAction = 0; say("czesciowo otwarta: otworz i zamknij nic nie wysylaja", !c.command(100, OP_A, 0).empty() && !c.command(100, OP_B, 0).empty()); pump(c); say("nic nie wyslano (czesciowo)", lastAction == 0);
+  { auto was = gateClosed; say("czesciowo otwarta: krok po kroku", c.command(100, OP_HOLD, 0).empty()); pump(c); say("impuls w trakcie ruchu", lastAction == ACTION_OPEN_CLOSE && lastId == 100); gateClosed = was; }
+  sendValue(100, 0, 1); pump(c);
   say("brama: impuls", c.command(100, OP_HOLD, 0).empty()); pump(c); say("serwer dostal OPEN_CLOSE", lastAction == ACTION_OPEN_CLOSE && lastId == 100);
   lastAction = 0; say("zamykanie zamknietej bramy zatrzymane", !c.command(100, OP_B, 0).empty()); pump(c); say("nic nie wyslano", lastAction == 0);
   c.command(103, OP_SET, 70); pump(c); say("roleta 70%", lastAction == ACTION_SHUT_PARTIALLY && shade.Percentage == 70 && shade.Tilt == -1);
