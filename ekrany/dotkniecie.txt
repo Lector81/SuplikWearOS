@@ -1,0 +1,9 @@
+animacje 0, tap 190 220: polecen 0
+animacje 0, swipe 190 220 190 220 600: polecen 0
+animacje 0, swipe 190 220 190 100 1500: polecen 0
+animacje 0.5, tap 190 220: polecen 0
+animacje 0.5, swipe 190 220 190 220 600: polecen 0
+animacje 0.5, swipe 190 220 190 100 1500: polecen 0
+animacje 1, tap 190 220: polecen 0
+animacje 1, swipe 190 220 190 220 600: polecen 0
+animacje 1, swipe 190 220 190 100 1500: polecen 0

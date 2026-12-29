@@ -1,0 +1,37 @@
+polaczenie
+koniec
+2026/12/29 08:58:51 socat[3775] W xioshutdown_openssl(): SSL_shutdown() -> -1
+polaczenie
+akcja 60 kanal 111
+koniec
+2026/12/29 08:59:05 socat[3801] W xioshutdown_openssl(): SSL_shutdown() -> -1
+polaczenie
+akcja 60 grupa 1
+koniec
+2026/12/29 08:59:19 socat[3827] W xioshutdown_openssl(): SSL_shutdown() -> -1
+polaczenie
+koniec
+2026/12/29 08:59:38 socat[3854] W xioshutdown_openssl(): SSL_shutdown() -> -1
+polaczenie
+koniec
+2026/12/29 08:59:57 socat[3894] W xioshutdown_openssl(): SSL_shutdown() -> -1
+polaczenie
+koniec
+2026/12/29 09:00:16 socat[3935] W xioshutdown_openssl(): SSL_shutdown() -> -1
+polaczenie
+akcja 3000 scena 7
+akcja 3001 scena 7
+koniec
+2026/12/29 09:00:35 socat[3979] W xioshutdown_openssl(): SSL_shutdown() -> -1
+polaczenie
+timer 111 na 5 min
+akcja 70 kanal 111
+koniec
+polaczenie
+koniec
+2026/12/29 09:01:22 socat[4074] W xioshutdown_openssl(): SSL_shutdown() -> -1
+polaczenie
+koniec
+polaczenie
+koniec
+2026/12/29 09:03:01 socat[3760] W exiting on signal 15
